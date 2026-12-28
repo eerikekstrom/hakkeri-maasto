@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fi">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob: https://avoin-karttakuva.maanmittauslaitos.fi https://sentinel-cogs.s3.us-west-2.amazonaws.com; connect-src 'self' https://avoin-karttakuva.maanmittauslaitos.fi https://sentinel-cogs.s3.us-west-2.amazonaws.com; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#191c1f">
@@ -101,6 +101,13 @@
   #kartta canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
   .kpainikkeet { position: absolute; left: .6rem; right: .6rem; top: .6rem; display: flex; gap: .5rem; }
   .kpainikkeet button { flex: 1; border: 1px solid var(--reuna2); box-shadow: 0 1px 5px #0005; }
+  #kartta canvas:focus { outline: none; }
+  .kpainikkeet { gap: .35rem; } .kpainikkeet button { flex: 1 1 auto; padding: .3rem .35rem; font-size: .95rem; min-width: 0; }
+  .kvalikko { position: absolute; left: .6rem; right: .6rem; top: 4.3rem; z-index: 2; max-height: calc(100% - 5rem); overflow: auto; background: var(--pinta); border: 1px solid var(--reuna2); border-radius: var(--kulma); box-shadow: 0 2px 12px #0006; padding: .7rem; }
+  .kvalikko h3 { font-size: 1rem; margin: .9rem 0 .2rem; } .kvalikko button { width: 100%; margin-top: .5rem; } .kvalikko select + select { margin-top: .5rem; }
+  .karttavalinta label { display: flex; align-items: center; gap: .6rem; min-height: 2.8rem; margin: .4rem 0 0; } .karttavalinta input[type=checkbox], .karttaikkuna input[type=checkbox] { width: 1.5rem; height: 1.5rem; min-height: 0; flex: none; accent-color: var(--korostus); }
+  .karttavalinta .karttatila { display: block; font-size: .88rem; color: var(--himmea); margin-top: .3rem; }
+  .karttaikkuna input[type=text] { font-size: 1rem; font-weight: 500; min-height: 3rem; } .karttaikkuna .napit button { flex: 1 1 auto; } .karttaikkuna .napit .paa, .karttaikkuna button[type=submit] { background: var(--korostus); color: var(--korostus-t); border-color: var(--korostus); }
   .kpaneeli { position: absolute; left: 0; right: 0; bottom: 0; background: var(--pinta); border-top: 1px solid var(--reuna); border-radius: var(--kulma) var(--kulma) 0 0; box-shadow: 0 -2px 10px #0003; padding: .8rem; }
   .kpaneeli button { margin: .6rem 0 0; }
   #logo { flex: none; width: 38px; height: 38px; } header:has(#logo:not([style*=none])) #otsikko { font-size: 1.05rem; line-height: 1.15; } #otsikko small { display: block; font-size: .75rem; font-weight: 600; color: var(--himmea); }
@@ -153,13 +160,879 @@ window.addEventListener('afterprint', () => { if (teemaEnnenTulostusta) asetaTee
 /* TEEMA-LOPPU */
 </script>
 <script>
+/* KARTTA-ALKU: yhteinen kartta, lähde src/kartta. Älä muokkaa tässä, vaan aja node src/maasto/vie-kartta.mjs */
+const __m = {};
+// ---- src/kartta/koordinaatit.mjs
+__m['src/kartta/koordinaatit.mjs'] = (() => {
+// Koordinaattimuunnokset kartalle. Kaikki kartan koordinaatit ovat ETRS-TM35FIN-metrejä [itä, pohjoinen] (EPSG:3067).
+// Satelliittikuvat ovat UTM-kaistoilla 34–36 (WGS84). TM35FIN on sama projektio kuin UTM-kaista 35, mutta koko Suomen alueelle.
+// ETRS89:n ja WGS84:n ero on alle metri, joten sitä ei korjata.
+// Kaavat: Krügerin sarja, GRS80-ellipsoidi. Tarkistus: testit/kartta.test.js (vertailuluvut pyproj).
+
+const A = 6378137, F = 1 / 298.257222101, K0 = 0.9996, E0 = 500000;
+const N = F / (2 - F), A1 = A / (1 + N) * (1 + N ** 2 / 4 + N ** 4 / 64), EKS = Math.sqrt(F * (2 - F));
+const ALFA = [N / 2 - 2 * N ** 2 / 3 + 5 * N ** 3 / 16, 13 * N ** 2 / 48 - 3 * N ** 3 / 5, 61 * N ** 3 / 240];
+const BEETA = [N / 2 - 2 * N ** 2 / 3 + 37 * N ** 3 / 96, N ** 2 / 48 + N ** 3 / 15, 17 * N ** 3 / 480];
+const DELTA = [2 * N - 2 * N ** 2 / 3 - 2 * N ** 3, 7 * N ** 2 / 3 - 8 * N ** 3 / 5, 56 * N ** 3 / 15];
+const RAD = Math.PI / 180;
+
+/** Poikittainen Mercator: leveys- ja pituusaste -> [itä, pohjoinen]. lon0 = keskimeridiaani, k0 = mittakaava, e0 = itäkoordinaatti keskimeridiaanilla. */
+function tasoon(lat, lon, lon0, k0, e0) {
+  const f = lat * RAD, l = (lon - lon0) * RAD, s = Math.sin(f);
+  const t = Math.sinh(Math.atanh(s) - EKS * Math.atanh(EKS * s)), xi0 = Math.atan2(t, Math.cos(l)), eta0 = Math.atanh(Math.sin(l) / Math.sqrt(1 + t * t));
+  let xi = xi0, eta = eta0;
+  ALFA.forEach((a, i) => { const j = 2 * (i + 1); xi += a * Math.sin(j * xi0) * Math.cosh(j * eta0); eta += a * Math.cos(j * xi0) * Math.sinh(j * eta0); });
+  return [e0 + k0 * A1 * eta, k0 * A1 * xi];
+}
+function tasosta([x, y], lon0, k0, e0) {
+  const xi1 = y / (k0 * A1), eta1 = (x - e0) / (k0 * A1);
+  let xi = xi1, eta = eta1;
+  BEETA.forEach((b, i) => { const j = 2 * (i + 1); xi -= b * Math.sin(j * xi1) * Math.cosh(j * eta1); eta -= b * Math.cos(j * xi1) * Math.sinh(j * eta1); });
+  const c = Math.asin(Math.sin(xi) / Math.cosh(eta));
+  let f = c; DELTA.forEach((d, i) => { f += d * Math.sin(2 * (i + 1) * c); });
+  return [f / RAD, lon0 + Math.atan2(Math.sinh(eta), Math.cos(xi)) / RAD];
+}
+
+/** Leveys- ja pituusaste -> [itä, pohjoinen] UTM-kaistalla (35 = ETRS-TM35FIN). */
+const utm = (lat, lon, kaista = 35) => tasoon(lat, lon, kaista * 6 - 183, K0, E0);
+/** [itä, pohjoinen] UTM-kaistalla -> [leveysaste, pituusaste]. */
+const asteiksi = (p, kaista = 35) => tasosta(p, kaista * 6 - 183, K0, E0);
+
+/**
+ * Koordinaatisto EPSG-tunnuksella: {nimi, sisaan(TM35FIN-piste) -> kuvan koordinaatit, ulos(kuvan koordinaatit) -> TM35FIN-piste}. null, jos tunnusta ei tueta.
+ * Tuetut: ETRS-TM35FIN, UTM-kaistat (ETRS89 ja WGS84), ETRS-GK19–GK31, WGS84-asteet ja Web-Mercator.
+ */
+function koordinaatisto(epsg) {
+  const sama = (p) => p, muu = (nimi, asteista, asteiksiPain) => ({ nimi, sisaan: (p) => asteista(...asteiksi(p)), ulos: (p) => utm(...asteiksiPain(p)) });
+  const kaista = epsg >= 32628 && epsg <= 32638 ? epsg - 32600 : epsg >= 25828 && epsg <= 25838 ? epsg - 25800 : 0;
+  if (epsg === 3067) return { nimi: 'ETRS-TM35FIN', sisaan: sama, ulos: sama };
+  if (kaista) return kaista === 35 ? { nimi: 'UTM 35', sisaan: sama, ulos: sama } : muu(`UTM ${kaista}`, (la, lo) => utm(la, lo, kaista), (p) => asteiksi(p, kaista));
+  if (epsg >= 3873 && epsg <= 3885) { const m = epsg - 3854, e0 = m * 1e6 + 5e5; return muu(`ETRS-GK${m}`, (la, lo) => tasoon(la, lo, m, 1, e0), (p) => tasosta(p, m, 1, e0)); }
+  if (epsg === 4326 || epsg === 4258) return muu('WGS84', (la, lo) => [lo, la], ([x, y]) => [y, x]);
+  if (epsg === 3857) return muu('Web-Mercator', (la, lo) => [A * lo * RAD, A * Math.asinh(Math.tan(la * RAD))], ([x, y]) => [Math.atan(Math.sinh(y / A)) / RAD, x / A / RAD]);
+  return null;
+}
+
+const RIVIT = 'ABCDEFGHJKLMNPQRSTUV', SARAKKEET = { 0: 'STUVWXYZ', 1: 'ABCDEFGH', 2: 'JKLMNPQR' }, VYOT = 'CDEFGHJKLMNPQRSTUVWX';
+/** Satelliittikuvan ruutu (MGRS, 100 km) TM35FIN-pisteelle: {kaista, vyo, ruutu, itä, pohjoinen (ruudun lounaiskulma UTM-metreinä)}. */
+function mgrsRuutu(p) {
+  const [lat, lon] = asteiksi(p), kaista = Math.floor(lon / 6) + 31, [x, y] = kaista === 35 ? p : utm(lat, lon, kaista);
+  const sx = Math.floor(x / 1e5), sy = Math.floor(y / 1e5);
+  return { kaista, vyo: VYOT[Math.min(19, Math.floor(lat / 8) + 10)], ruutu: SARAKKEET[kaista % 3][sx - 1] + RIVIT[(sy + (kaista % 2 ? 0 : 5)) % 20], ita: sx * 1e5, pohjoinen: sy * 1e5 };
+}
+
+return { utm, asteiksi, koordinaatisto, mgrsRuutu };
+})();
+
+// ---- src/kartta/tiff.mjs
+__m['src/kartta/tiff.mjs'] = (() => {
+// TIFF-kuvien lukija. Hakee vain tarvittavat palat, joten kuva voi olla useita gigatavuja, omalla levyllä tai pilvessä.
+// Tukee: TIFF ja BigTIFF, ruudut ja kaistaleet, 8 ja 16 bittiä, pakkaukset ei mitään, LZW, Deflate, PackBits, JPEG ja WebP, ennuste 1 ja 2, tarkkuustasot, läpinäkyvyyskanava ja maski.
+// Rakenne: TIFF 6.0 -määrittely (Adobe 1992), sijainti GeoTIFF 1.1 (OGC 19-008r4). Muodosta, jota ei tueta, kerrotaan syy.
+
+const ALKU = 65536; // tavua: pilvikuvan kaikkien tarkkuustasojen kuvaukset mahtuvat yleensä tähän, joten yksi haku riittää
+const KOOT = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4, 16: 8, 17: 8, 18: 8 };
+const PAKKAUKSET = { 1: 'ei', 5: 'lzw', 7: 'jpeg', 8: 'deflate', 32773: 'packbits', 32946: 'deflate', 50001: 'webp' };
+const EI_TUETA = { 6: 'vanha JPEG', 34712: 'JPEG 2000', 34887: 'LERC', 34925: 'LZMA', 50000: 'Zstandard', 50002: 'JPEG XL', 33003: 'JPEG 2000', 33005: 'JPEG 2000' };
+
+/** Lukee tavut [alku, alku + n) verkosta. */
+const verkosta = (url) => async (alku, n) => {
+  const v = await fetch(url, { headers: { Range: `bytes=${alku}-${alku + n - 1}` } });
+  if (!v.ok) throw new Error(`Kuvan haku ei onnistunut (${v.status})`);
+  return v.arrayBuffer();
+};
+/** Lukee tavut käyttäjän valitsemasta tiedostosta. Tiedosto ei lähde koneelta. */
+const tiedostosta = (tiedosto) => (alku, n) => tiedosto.slice(alku, alku + n).arrayBuffer();
+
+/** Avaa kuvan: {tasot tarkimmasta alkaen, geo, epsg, kuvaus, pvm, pala(taso, sarake, rivi)}. muistia = purettujen palojen enimmäiskoko tavuina. */
+async function avaaTiff(lue, muistia = 256e6) {
+  const alku = await lue(0, ALKU), ad = new DataView(alku);
+  if (alku.byteLength < 16) throw new Error('Tiedosto on tyhjä tai vajaa.');
+  const merkki = ad.getUint32(0), le = ad.getUint16(0) === 0x4949, versio = ad.getUint16(2, le);
+  if (merkki === 0x0000000c || merkki === 0xff4fff51) throw new Error('Kuva on JPEG 2000 -muodossa (jp2), jota selain ei osaa lukea. Pyydä tai tallenna kuva GeoTIFF-muodossa.');
+  if (!(le || ad.getUint16(0) === 0x4d4d) || (versio !== 42 && versio !== 43)) throw new Error('Tiedosto ei ole TIFF-kuva. Valitse GeoTIFF-tiedosto (.tif tai .tiff).');
+  const iso = versio === 43, u64 = (d, o) => Number(d.getBigUint64(o, le));
+  const nakyma = async (o, n) => { if (o + n <= alku.byteLength) return new DataView(alku, o, n); const p = await lue(o, n); if (p.byteLength < n) throw new Error('Kuvatiedosto on vajaa. Kopioi tai lataa se uudelleen.'); return new DataView(p); };
+
+  const hakemistot = [];
+  for (let o = iso ? u64(ad, 8) : ad.getUint32(4, le); o && hakemistot.length < 64;) {
+    const n = iso ? u64(await nakyma(o, 8), 0) : (await nakyma(o, 2)).getUint16(0, le), e = iso ? 20 : 12, a = o + (iso ? 8 : 2), d = await nakyma(a, n * e + (iso ? 8 : 4)), kentat = new Map();
+    for (let i = 0; i < n; i++) {
+      const p = i * e, laji = d.getUint16(p + 2, le), kpl = iso ? u64(d, p + 4) : d.getUint32(p + 4, le), koko = (KOOT[laji] ?? 1) * kpl, arvo = p + (iso ? 12 : 8);
+      const v = koko <= (iso ? 8 : 4) ? new DataView(d.buffer, d.byteOffset + arvo, koko) : await nakyma(iso ? u64(d, arvo) : d.getUint32(arvo, le), koko);
+      const lueArvo = { 2: (x) => v.getUint8(x), 3: (x) => v.getUint16(2 * x, le), 4: (x) => v.getUint32(4 * x, le), 12: (x) => v.getFloat64(8 * x, le), 13: (x) => v.getUint32(4 * x, le), 16: (x) => u64(v, 8 * x) }[laji] ?? ((x) => (x < v.byteLength ? v.getUint8(x) : 0));
+      const l = Array.from({ length: kpl }, (_, x) => lueArvo(x));
+      kentat.set(d.getUint16(p, le), laji === 2 ? new TextDecoder().decode(Uint8Array.from(l)).replace(/\0+$/, '') : l);
+    }
+    hakemistot.push(kentat); o = iso ? u64(d, n * e) : d.getUint32(n * e, le);
+  }
+
+  const taso = (f) => {
+    const k = (t, oletus) => f.get(t)?.[0] ?? oletus, leveys = k(256), korkeus = k(257), ruutuina = f.has(322), kanavia = k(277, 1), pakkaus = k(259, 1), laji = k(262, 1), maski = !!(k(254, 0) & 4), bitit = k(258, 1);
+    const ph = ruutuina ? k(323) : Math.min(korkeus, k(278, korkeus));
+    return { leveys, korkeus, pw: ruutuina ? k(322) : leveys, ph, ruutuina, kanavia, bitit, pakkaus, laji, maski, ennuste: k(317, 1), erikseen: k(284, 1) === 2, lisat: f.get(338) ?? [], luku: k(339, 1), taulut: f.get(347), alut: f.get(ruutuina ? 324 : 273) ?? [], koot: f.get(ruutuina ? 325 : 279) ?? [] };
+  };
+  const kaikki = hakemistot.map((f) => ({ ...taso(f), pienennetty: !!((f.get(254)?.[0] ?? 0) & 1) })), paa = kaikki[0];
+  if (!paa?.leveys || !paa.alut.length) throw new Error('Tiedostossa ei ole kuvaa.');
+  if (!PAKKAUKSET[paa.pakkaus]) throw new Error(`Kuvan pakkausta (${EI_TUETA[paa.pakkaus] ?? paa.pakkaus}) ei tueta. Tallenna kuva uudelleen LZW-, Deflate- tai JPEG-pakattuna GeoTIFFinä.`);
+  if (paa.luku !== 1 || (paa.bitit !== 8 && paa.bitit !== 16)) throw new Error(`Kuvan arvot ovat ${paa.bitit}-bittisiä${paa.luku === 3 ? ' desimaalilukuja' : ''}. Tuettuja ovat 8- ja 16-bittiset kokonaisluvut, eli tavallinen värikuva. Korkeusmalli ei käy taustakuvaksi.`);
+  if (paa.laji === 3) throw new Error('Kuva käyttää väritaulukkoa. Tallenna se tavallisena RGB-värikuvana.');
+  if (paa.laji > 6 || paa.laji === 5 || (paa.laji === 6 && PAKKAUKSET[paa.pakkaus] !== 'jpeg')) throw new Error('Kuvan värijärjestelmää ei tueta. Tallenna se tavallisena RGB-värikuvana.');
+  if (![1, 2].includes(paa.ennuste)) throw new Error('Kuvan pakkauksen ennustetapaa ei tueta. Tallenna kuva uudelleen LZW-pakattuna GeoTIFFinä.');
+  if (PAKKAUKSET[paa.pakkaus] === 'jpeg' && (paa.kanavia > 3 || paa.kanavia === 2 || paa.bitit !== 8) && !paa.erikseen) throw new Error('JPEG-pakatussa kuvassa on ylimääräinen kanava. Tallenna kuva uudelleen LZW- tai Deflate-pakattuna GeoTIFFinä.');
+  const suhde = (t) => Math.abs(t.leveys / t.korkeus - paa.leveys / paa.korkeus) < 0.05 * paa.leveys / paa.korkeus, tasot = [paa, ...kaikki.slice(1).filter((t) => t.pienennetty && !t.maski && suhde(t) && t.kanavia === paa.kanavia)].sort((a, b) => b.leveys - a.leveys);
+  for (const t of tasot) t.maskitaso = kaikki.find((m) => m.maski && m.leveys === t.leveys && m.korkeus === t.korkeus) ?? null;
+
+  const f = hakemistot[0], avaimet = f.get(34735) ?? [], geo = {}, muisti = new Map(); let varattu = 0;
+  for (let i = 4; i + 3 < avaimet.length; i += 4) if (!avaimet[i + 1]) geo[avaimet[i]] = avaimet[i + 3];
+  // Muunnos kuvapisteestä koordinaateiksi: x = a·i + b·j + c, y = d·i + e·j + f
+  const m = f.get(34264), s = f.get(33550), q = f.get(33922), puoli = geo[1025] === 2 ? 0.5 : 0;
+  const muunnos = m ? [m[0], m[1], m[3], m[4], m[5], m[7]] : s && q ? [s[0], 0, q[3] - q[0] * s[0], 0, -s[1], q[4] + q[1] * s[1]] : null;
+  if (muunnos && puoli) { muunnos[2] -= puoli * (muunnos[0] + muunnos[1]); muunnos[5] -= puoli * (muunnos[3] + muunnos[4]); }
+  const projisoitu = geo[3072], maant = geo[2048];
+
+  const pura = async (t, i) => {
+    if (!t.koot[i] || !t.alut[i]) return null; // tyhjä pala
+    const tavut = new Uint8Array(await lue(t.alut[i], t.koot[i])), laji = PAKKAUKSET[t.pakkaus], rivi = Math.floor(i % (Math.ceil(t.leveys / t.pw) * Math.ceil(t.korkeus / t.ph)) / Math.ceil(t.leveys / t.pw)), h = t.ruutuina ? t.ph : Math.min(t.ph, t.korkeus - rivi * t.ph), n = t.erikseen ? 1 : t.kanavia;
+    if (laji === 'jpeg' || laji === 'webp') return kuvana(laji === 'jpeg' ? jpeg(tavut, t) : tavut, laji, t.pw, h);
+    const riviTavuja = Math.ceil(t.pw * n * t.bitit / 8), koko = riviTavuja * h, b = laji === 'ei' ? tavut : laji === 'lzw' ? lzw(tavut, koko) : laji === 'packbits' ? packbits(tavut, koko) : await deflate(tavut, koko);
+    if (t.bitit === 1) { const p = new Uint8Array(t.pw * h); for (let y = 0; y < h; y++) for (let x = 0; x < t.pw; x++) p[y * t.pw + x] = b[y * riviTavuja + (x >> 3)] >> (7 - (x & 7)) & 1; return { p, kanavia: 1 }; }
+    let p = b;
+    if (t.bitit === 16) { p = new Uint16Array(t.pw * h * n); for (let k = 0, l = Math.min(p.length, b.length >> 1); k < l; k++) p[k] = le ? b[2 * k] | b[2 * k + 1] << 8 : b[2 * k] << 8 | b[2 * k + 1]; }
+    if (t.ennuste === 2) for (let y = 0; y < h; y++) for (let x = y * t.pw * n + n, l = (y + 1) * t.pw * n; x < l; x++) p[x] += p[x - n]; // vaakaennuste: arvo = ero edelliseen
+    return { p, kanavia: n };
+  };
+  const yhdista = async (t, i) => { // kanavat omissa paloissaan
+    const lohko = Math.ceil(t.leveys / t.pw) * Math.ceil(t.korkeus / t.ph), osat = await Promise.all(Array.from({ length: t.kanavia }, (_, k) => pura(t, k * lohko + i))); if (osat.some((x) => !x)) return null;
+    const n = t.kanavia, p = new (t.bitit === 16 ? Uint16Array : Uint8Array)(osat[0].p.length / osat[0].kanavia * n); osat.forEach((o, k) => { for (let x = 0, y = k; y < p.length; x += o.kanavia, y += n) p[y] = o.p[x]; }); return { p, kanavia: n };
+  };
+  return {
+    tasot, geo, muunnos, kuvaus: f.get(42112) ?? '', tyhja: Number.parseFloat(f.get(42113) ?? 'NaN'), pvm: /^(\d{4}):(\d\d):(\d\d)/.exec(f.get(306) ?? '')?.slice(1).join('-') ?? null,
+    epsg: projisoitu && projisoitu !== 32767 ? projisoitu : !projisoitu && geo[1024] === 2 && maant !== 32767 ? maant : null, tuntematon: projisoitu === 32767 || (geo[1024] === 2 && maant === 32767),
+    /** Purettu pala {p, kanavia, rgba = selaimen purkama JPEG tai WebP} tai null, jos pala on kuvan ulkopuolella tai tyhjä. */
+    pala(t, sarake, rivi) {
+      const n = Math.ceil(t.leveys / t.pw); if (sarake < 0 || rivi < 0 || sarake >= n || rivi >= Math.ceil(t.korkeus / t.ph)) return Promise.resolve(null);
+      const i = rivi * n + sarake, avain = `${t.maski ? 'm' : ''}${t.leveys}/${i}`, r = muisti.get(avain);
+      if (r) { muisti.delete(avain); muisti.set(avain, r); return r.lupaus; }
+      const uusi = { koko: t.pw * t.ph * Math.max(1, t.kanavia) * t.bitit / 8 }; varattu += uusi.koko; muisti.set(avain, uusi);
+      for (const [a, x] of muisti) { if (varattu <= muistia || x === uusi) break; muisti.delete(a); varattu -= x.koko; }
+      uusi.lupaus = (t.erikseen ? yhdista(t, i) : pura(t, i)).catch((e) => { if (muisti.delete(avain)) varattu -= uusi.koko; throw e; });
+      return uusi.lupaus;
+    },
+  };
+}
+
+/** Purkaa zlib-virran. Osa ohjelmista jättää virran perään ylimääräisiä tavuja, joten valmis tulos kelpaa virheestä huolimatta. */
+async function deflate(tavut, koko) {
+  const ulos = new Uint8Array(koko), lukija = new Blob([tavut]).stream().pipeThrough(new DecompressionStream('deflate')).getReader(); let n = 0;
+  try { for (;;) { const { done, value } = await lukija.read(); if (done) break; ulos.set(value.subarray(0, koko - n), n); n = Math.min(koko, n + value.length); } } catch (e) { if (n < koko) throw e; }
+  return ulos;
+}
+
+/** TIFFin LZW: koodit eniten merkitsevä bitti ensin, pituus kasvaa yhtä koodia ennen täyttymistä. */
+function lzw(tavut, koko) {
+  const ulos = new Uint8Array(koko), alku = new Int32Array(4097), pituus = new Int32Array(4097); let n = 0, bitit = 9, seuraava = 258, puskuri = 0, varalla = 0, edellinen = -1;
+  for (let i = 0; i < tavut.length && n < koko;) {
+    while (varalla < bitit && i < tavut.length) { puskuri = (puskuri << 8 | tavut[i++]) & 0xffffff; varalla += 8; }
+    while (varalla >= bitit && n < koko) {
+      const k = puskuri >> (varalla - bitit) & (1 << bitit) - 1; varalla -= bitit;
+      if (k === 257) return ulos;
+      if (k === 256) { bitit = 9; seuraava = 258; edellinen = -1; continue; }
+      const kohta = n; // sanakirjan merkintä = edellinen jono + tämän jonon ensimmäinen tavu, ja se on jo tuloksessa peräkkäin
+      if (k < 256) ulos[n++] = k; else if (k < seuraava) { for (let j = 0, a = alku[k], l = pituus[k]; j < l && n < koko; j++) ulos[n++] = ulos[a + j]; } else {
+        if (edellinen < 0) throw new Error('Kuvan LZW-pakkaus on vioittunut.');
+        for (let j = 0, l = kohta - edellinen; j < l && n < koko; j++) ulos[n++] = ulos[edellinen + j]; if (n < koko) ulos[n++] = ulos[edellinen];
+      }
+      if (edellinen >= 0 && seuraava < 4096) { alku[seuraava] = edellinen; pituus[seuraava] = kohta - edellinen + 1; seuraava++; }
+      edellinen = kohta; bitit = seuraava >= 2047 ? 12 : seuraava >= 1023 ? 11 : seuraava >= 511 ? 10 : 9;
+    }
+  }
+  return ulos;
+}
+
+function packbits(tavut, koko) {
+  const ulos = new Uint8Array(koko); let n = 0;
+  for (let i = 0; i < tavut.length && n < koko;) { const k = tavut[i++] << 24 >> 24; if (k >= 0) { for (let j = 0; j <= k && n < koko; j++) ulos[n++] = tavut[i++]; } else if (k !== -128) { ulos.fill(tavut[i++], n, Math.min(koko, n - k + 1)); n = Math.min(koko, n - k + 1); } }
+  return ulos;
+}
+
+/** Kokonainen JPEG-kuva: yhteiset taulukot alkuun ja tieto väreistä. Ilman sitä selain luulisi RGB-kuvaa YCbCr-kuvaksi. */
+function jpeg(tavut, t) {
+  const taulut = t.taulut ? Uint8Array.from(t.taulut).subarray(2, t.taulut.length - 2) : new Uint8Array(0), adobe = [0xff, 0xee, 0, 14, 65, 100, 111, 98, 101, 0, 100, 0, 0, 0, 0, t.laji === 6 ? 1 : 0], varillinen = t.kanavia === 3 && !t.erikseen;
+  const alku = [0xff, 0xd8, ...(varillinen ? adobe : [])], ulos = new Uint8Array(alku.length + taulut.length + tavut.length - 2);
+  ulos.set(alku); ulos.set(taulut, alku.length); ulos.set(tavut.subarray(2), alku.length + taulut.length); return ulos;
+}
+async function kuvana(tavut, laji, w, h) {
+  const k = await createImageBitmap(new Blob([tavut], { type: `image/${laji}` }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), c = new OffscreenCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(k, 0, 0); k.close(); return { p: g.getImageData(0, 0, w, h).data, kanavia: 4, rgba: true };
+}
+
+return { verkosta, tiedostosta, avaaTiff };
+})();
+
+// ---- src/kartta/kuva.mjs
+__m['src/kartta/kuva.mjs'] = (() => {
+// Paikkaan sidottu kuva karttaruuduiksi: satelliittikuva pilvestä tai käyttäjän oma GeoTIFF (droonikuva, ostettu satelliittikuva, Maanmittauslaitoksen ortokuva).
+// Kuvan sijainti luetaan tiedostosta ja muunnetaan ETRS-TM35FIN-koordinaatteihin. ETRS89:n ja WGS84:n ero on alle metri, eikä sitä korjata.
+const { avaaTiff, tiedostosta } = __m['src/kartta/tiff.mjs'];
+const { koordinaatisto } = __m['src/kartta/koordinaatit.mjs'];
+
+const YLEISKUVA = 3000; // px: isosta kuvasta, jossa ei ole valmiita tarkkuustasoja, lasketaan tämän kokoinen yleiskuva (OMA RAJA)
+const HARVENNUS = 6; // karkeampi taso käyttöön, kun ruudulle tulisi yli näin monta kuvapistettä vierekkäin (OMA RAJA)
+
+/** Lisää avattuun TIFF-kuvaan sijainnin: kuvasta(i, j) ja kuvaan(piste) tarkimman tason kuvapisteinä, metria/kuvapiste ja alue TM35FIN-koordinaateissa. */
+function sijoita(tiff, epsg = tiff.epsg, muunnos = tiff.muunnos) {
+  if (!muunnos) throw new Error('Kuvasta puuttuu sijainti. Valitse GeoTIFF tai anna samalla kertaa myös kuvan tfw-tiedosto.');
+  const [a, b, c, d, e, f] = muunnos, det = a * e - b * d, t = tiff.tasot[0], kohta = (i, j) => [a * i + b * j + c, d * i + e * j + f], huom = [];
+  if (!det) throw new Error('Kuvan sijaintitieto on virheellinen.');
+  let k = epsg ? koordinaatisto(epsg) : null;
+  if (epsg && !k) throw new Error(`Kuvan koordinaatistoa (EPSG:${epsg}) ei tueta. Tallenna kuva ETRS-TM35FIN- tai UTM-koordinaatistossa.`);
+  if (!k) { // tunnus puuttuu: oletetaan ETRS-TM35FIN, jos luvut sopivat Suomeen
+    const [x, y] = kohta(t.leveys / 2, t.korkeus / 2);
+    if (!(x > 40000 && x < 780000 && y > 6550000 && y < 7850000)) throw new Error('Kuvan koordinaatistoa ei tunnistettu. Tallenna kuva ETRS-TM35FIN- tai UTM-koordinaatistossa.');
+    k = koordinaatisto(3067); huom.push('Koordinaatisto puuttui tiedostosta, oletuksena ETRS-TM35FIN. Tarkista, että kuva osuu kohdalleen.');
+  }
+  const kuvasta = (i, j) => k.ulos(kohta(i, j)), kulmat = [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0], [0.5, 1], [0, 0.5], [1, 0.5]].map(([u, v]) => kuvasta(u * t.leveys, v * t.korkeus)), xs = kulmat.map((p) => p[0]), ys = kulmat.map((p) => p[1]);
+  const [p, q] = [kuvasta(t.leveys / 2, t.korkeus / 2), kuvasta(t.leveys / 2 + 100, t.korkeus / 2)];
+  return Object.assign(tiff, { koordinaatisto: k.nimi, huom, kuvasta, metria: Math.hypot(q[0] - p[0], q[1] - p[1]) / 100, alue: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+    kuvaan: (piste) => { const [x, y] = k.sisaan(piste), u = x - c, v = y - f; return [(e * u - b * v) / det, (a * v - d * u) / det]; } });
+}
+
+/** Kanavat ja sävyt: punainen, vihreä ja sininen kanava, läpinäkyvyys ja 16-bittisen kuvan muunnos näytölle. */
+async function savyt(kuva) {
+  const t = kuva.tasot[0], lisat = t.lisat, vapaat = t.kanavia - lisat.length, alfa = lisat.findIndex((x) => x === 1 || x === 2), kuvaus = (vari) => { const m = new RegExp(`<Item name="DESCRIPTION" sample="(\\d+)"[^>]*>\\s*${vari}\\s*<`, 'i').exec(kuva.kuvaus); return m ? Number(m[1]) : -1; };
+  const nimetyt = ['red', 'green', 'blue'].map(kuvaus);
+  kuva.kanavat = t.kanavia < 3 || (t.laji < 2 && vapaat < 3 && t.kanavia - (alfa >= 0) < 3) ? [0, 0, 0] : nimetyt.every((x) => x >= 0) ? nimetyt : [0, 1, 2];
+  kuva.alfa = alfa >= 0 ? vapaat + alfa : -1; kuva.vaihdettava = kuva.kanavat[0] !== kuva.kanavat[2] && t.laji !== 2 && t.laji !== 6; // järjestys on arvaus: käyttäjä voi vaihtaa punaisen ja sinisen
+  if (t.bitit === 8) { kuva.savy = t.laji === 0 ? Array(3).fill(Uint8ClampedArray.from({ length: 256 }, (_, i) => 255 - i)) : null; return; }
+  // 16 bittiä: sävyt venytetään välille 2–98 % kuvan omista arvoista, kuten paikkatieto-ohjelmissa on tapana
+  const pohja = kuva.tasot.at(-1), sarakkeita = Math.ceil(pohja.leveys / pohja.pw), riveja = Math.ceil(pohja.korkeus / pohja.ph), arvot = [[], [], []];
+  for (let n = 0; n < 24; n++) {
+    const r = await kuva.pala(pohja, Math.floor(sarakkeita * ((n * 0.618) % 1)), Math.floor(riveja * ((n * 0.414 + 0.3) % 1))); if (!r) continue;
+    const vali = Math.max(1, Math.floor(r.p.length / r.kanavia / 4000)) * r.kanavia; for (let i = 0; i < r.p.length; i += vali) if (kuva.kanavat.some((k) => r.p[i + k])) kuva.kanavat.forEach((k, j) => arvot[j].push(r.p[i + k]));
+  }
+  kuva.savy = arvot.map((l) => { l.sort((x, y) => x - y); const a = l[Math.floor(l.length * 0.02)] ?? 0, b = Math.max(a + 1, l[Math.floor(l.length * 0.98)] ?? 65535); return Uint8ClampedArray.from({ length: 65536 }, (_, i) => 255 * (i - a) / (b - a)); });
+}
+
+/** Kuvapisteiden luku: palauttaa funktion (i, j, tulos, kohta), joka kirjoittaa tason kuvapisteen RGBA-arvona. Tarvittavat palat haetaan ensin. */
+async function lukija(kuva, t, palat) {
+  const hae = (taso) => Promise.all([...palat.values()].map(async ([c, d]) => [c + 100000 * d, await kuva.pala(taso, c, d)])).then((l) => new Map(l));
+  const [valmiit, maskit] = await Promise.all([hae(t), t.maskitaso && t.maskitaso.pw === t.pw && t.maskitaso.ph === t.ph ? hae(t.maskitaso) : null]);
+  const { alfa, tyhja } = kuva, savyt = t.valmis ? null : kuva.lut ? [kuva.lut, kuva.lut, kuva.lut] : kuva.savy, kanavat = t.valmis ? [0, 1, 2] : kuva.kanavat, [r, v, s] = kuva.vaihda ? [...kanavat].reverse() : kanavat; // yleiskuvassa sävyt ovat jo valmiina
+  return (i, j, tulos, o) => {
+    const c = Math.floor(i / t.pw), d = Math.floor(j / t.ph), pala = valmiit.get(c + 100000 * d); if (!pala) return false;
+    const kohta = (j - d * t.ph) * t.pw + i - c * t.pw, { p, kanavia } = pala, k = kohta * kanavia;
+    const R = p[k + r], G = p[k + v], B = p[k + s], A = pala.rgba ? p[k + 3] : alfa >= 0 ? (t.bitit === 16 ? p[k + alfa] >> 8 : p[k + alfa]) : 255;
+    if (!A || (!t.valmis && R === tyhja && G === tyhja && B === tyhja) || (maskit && !maskit.get(c + 100000 * d)?.p[kohta])) return false;
+    tulos[o] = savyt ? savyt[0][R] : R; tulos[o + 1] = savyt ? savyt[1][G] : G; tulos[o + 2] = savyt ? savyt[2][B] : B; tulos[o + 3] = A; return true;
+  };
+}
+
+/** Piirtää kuvasta karttaruudun: TM35FIN, vasen yläkulma (x, y), metria kuvapistettä kohti, koko px. tulos = ImageData.data. */
+async function kuvaruutu(kuva, x, y, metria, koko, tulos) {
+  const { tasot, alue: r0 } = kuva; if (x > r0[2] || y < r0[1] || x + koko * metria < r0[0] || y - koko * metria > r0[3]) return;
+  let n = 0; const tarkkuus = (i) => kuva.metria * tasot[0].leveys / tasot[i].leveys;
+  while (n + 1 < tasot.length && (tarkkuus(n + 1) <= metria * 1.5 || metria > HARVENNUS * tarkkuus(n))) n++;
+  const t = tasot[n], ku = t.leveys / tasot[0].leveys, kv = t.korkeus / tasot[0].korkeus, palat = new Map(), paikat = new Int32Array(2 * koko * koko).fill(-1);
+  // Projektio lasketaan 16 pisteen välein ja väli suoraviivaisesti: virhe on selvästi alle kuvapisteen.
+  const S = 16, m = koko / S + 1, solmut = Array.from({ length: m * m }, (_, k) => kuva.kuvaan([x + (k % m) * S * metria, y - Math.floor(k / m) * S * metria]));
+  for (let j = 0; j < koko; j++) for (let i = 0; i < koko; i++) {
+    const a = Math.floor((i + 0.5) / S), b = Math.floor((j + 0.5) / S), u = (i + 0.5) / S - a, w = (j + 0.5) / S - b, q = solmut[b * m + a], r = solmut[b * m + a + 1], s = solmut[(b + 1) * m + a], z = solmut[(b + 1) * m + a + 1];
+    const px = Math.floor((((1 - u) * q[0] + u * r[0]) * (1 - w) + ((1 - u) * s[0] + u * z[0]) * w) * ku), py = Math.floor((((1 - u) * q[1] + u * r[1]) * (1 - w) + ((1 - u) * s[1] + u * z[1]) * w) * kv);
+    if (px < 0 || py < 0 || px >= t.leveys || py >= t.korkeus) continue;
+    const k = 2 * (j * koko + i); paikat[k] = px; paikat[k + 1] = py; const c = Math.floor(px / t.pw), d = Math.floor(py / t.ph); palat.set(c + 100000 * d, [c, d]);
+  }
+  if (!palat.size) return;
+  const lue = await lukija(kuva, t, palat);
+  for (let k = 0; k < koko * koko; k++) if (paikat[2 * k] >= 0) lue(paikat[2 * k], paikat[2 * k + 1], tulos, 4 * k);
+}
+
+/** Pienentää ison kuvan yleiskuvaksi, jos siinä ei ole valmiita tarkkuustasoja. Ilman tätä koko kuva pitäisi lukea aina, kun kartta loitonnetaan. */
+async function laskeYleiskuva(kuva, edistyy) {
+  const t = kuva.tasot[0], askel = Math.ceil(Math.max(t.leveys, t.korkeus) / YLEISKUVA), viimeinen = kuva.tasot.at(-1);
+  if (Math.max(viimeinen.leveys, viimeinen.korkeus) <= 2 * YLEISKUVA) return;
+  const W = Math.ceil(t.leveys / askel), H = Math.ceil(t.korkeus / askel), summat = new Float32Array(W * H * 4), px = new Uint8ClampedArray(4), sarakkeita = Math.ceil(t.leveys / t.pw), riveja = Math.ceil(t.korkeus / t.ph), vali = Math.max(1, Math.floor(askel / 3)); // enintään noin 3 x 3 kuvapistettä riittää keskiarvoon
+  for (let d = 0; d < riveja; d++) {
+    edistyy(Math.round(100 * d / riveja));
+    for (let c = 0; c < sarakkeita; c++) {
+      const lue = await lukija(kuva, t, new Map([[0, [c, d]]])), x2 = Math.min(t.leveys, (c + 1) * t.pw), y2 = Math.min(t.korkeus, (d + 1) * t.ph);
+      for (let j = Math.ceil(d * t.ph / vali) * vali; j < y2; j += vali) for (let i = Math.ceil(c * t.pw / vali) * vali; i < x2; i += vali) if (lue(i, j, px, 0)) { const k = 4 * (Math.floor(j / askel) * W + Math.floor(i / askel)); summat[k] += px[0]; summat[k + 1] += px[1]; summat[k + 2] += px[2]; summat[k + 3]++; }
+    }
+  }
+  const p = new Uint8ClampedArray(W * H * 4); for (let k = 0; k < p.length; k += 4) if (summat[k + 3]) { for (let j = 0; j < 3; j++) p[k + j] = summat[k + j] / summat[k + 3]; p[k + 3] = 255; }
+  const taso = { leveys: t.leveys / askel, korkeus: t.korkeus / askel, pw: W, ph: H, kanavia: 3, bitit: 8, maskitaso: null, valmis: { p, kanavia: 4, rgba: true } }, pala = kuva.pala;
+  kuva.tasot.push(taso); kuva.pala = (a, c, d) => (a === taso ? Promise.resolve(c || d ? null : taso.valmis) : pala(a, c, d));
+}
+
+/** Kuuden rivin tfw-tiedosto: kuvapisteen koko, kierrot ja vasemman yläkulman kuvapisteen keskipiste. */
+function lueTfw(teksti) {
+  const l = teksti.trim().split(/\s+/).map((x) => Number(x.replace(',', '.'))); if (l.length < 6 || l.slice(0, 6).some((x) => !Number.isFinite(x))) throw new Error('Tfw-tiedostoa ei voi lukea. Siinä pitää olla kuusi lukua.');
+  const [a, d, b, e, c, f] = l; return [a, b, c - (a + b) / 2, d, e, f - (d + e) / 2];
+}
+
+/** Käyttäjän oma kuva tiedostoista (tif ja tarvittaessa tfw). Kuva jää käyttäjän koneelle. */
+async function avaaOmaKuva(tiedostot, edistyy = () => {}) {
+  const lista = [...tiedostot], tif = lista.find((x) => /\.tiff?$/i.test(x.name)) ?? lista.find((x) => !/\.(tfw|tifw|wld)$/i.test(x.name)), tfw = lista.find((x) => /\.(tfw|tifw|wld)$/i.test(x.name));
+  if (!tif) throw new Error('Valitse kuvatiedosto (.tif). Pelkkä tfw-tiedosto ei riitä.');
+  const tiff = await avaaTiff(tiedostosta(tif)), muunnos = tiff.muunnos ?? (tfw ? lueTfw(await tfw.text()) : null);
+  if (tiff.tuntematon) tiff.epsg = null;
+  const kuva = sijoita(tiff, tiff.epsg, muunnos), t = kuva.tasot[0]; kuva.nimi = tif.name;
+  if (Number.isNaN(kuva.tyhja) && !t.maskitaso && !t.lisat.some((x) => x === 1 || x === 2)) kuva.tyhja = 0; // reunojen musta täyte ei peitä alla olevaa karttaa. OMA VALINTA: myös täysin musta kuvapiste jää läpinäkyväksi
+  await savyt(kuva); await laskeYleiskuva(kuva, edistyy); return kuva;
+}
+/** Pilvikuva, jossa on kolme 8-bittistä kanavaa tai yksi luokkakanava. */
+async function avaaPilvikuva(lue) { const kuva = sijoita(await avaaTiff(lue, 64e6)); await savyt(kuva); return kuva; }
+
+return { sijoita, kuvaruutu, lueTfw, avaaOmaKuva, avaaPilvikuva };
+})();
+
+// ---- src/kartta/satelliitti.mjs
+__m['src/kartta/satelliitti.mjs'] = (() => {
+// Ajantasainen satelliittikuva: Sentinel-2, maastossa 10 m kuvapiste, uusi kuva 2–3 päivän välein. Avohakkuut ja ajourat erottuvat, yksittäiset puut eivät.
+// Lähde: Copernicus Sentinel-2 L2A, avoin kopio Amazonin pilvessä (Registry of Open Data on AWS, sentinel-cogs, tekijä Element 84). Ei avainta eikä kirjautumista.
+// Lisenssi: Copernicus Sentinel -aineisto on vapaasti käytettävissä myös kaupallisesti, kun lähde mainitaan ("sisältää muokattua Copernicus Sentinel -aineistoa").
+const { verkosta } = __m['src/kartta/tiff.mjs'];
+const { avaaPilvikuva, kuvaruutu } = __m['src/kartta/kuva.mjs'];
+const { mgrsRuutu } = __m['src/kartta/koordinaatit.mjs'];
+
+const SATELLIITTI_URL = 'https://sentinel-cogs.s3.us-west-2.amazonaws.com';
+/** Kuukaudet, joilta kuvia haetaan: muuten aurinko on liian matalalla ja maassa on lunta. */
+const KUVAKUUKAUDET = [4, 5, 6, 7, 8, 9, 10];
+/** Kuva kelpaa, kun pilviä, varjoja, lunta tai tyhjää on alueesta enintään tämä osuus. OMA RAJA. */
+const PILVIA_ENINTAAN = 0.05;
+/** Kuvan luokittelu (SCL): 0 tyhjä, 1 viallinen, 3 pilven varjo, 8–10 pilvi, 11 lumi. */
+const HUONOT = new Set([0, 1, 3, 8, 9, 10, 11]);
+
+const avatut = new Map();
+const avaa = (url) => { if (!avatut.has(url)) avatut.set(url, avaaPilvikuva(verkosta(url)).catch((e) => { avatut.delete(url); throw e; })); return avatut.get(url); };
+
+/** Kuukauden kuvat pisteestä, uusin ensin: [{pvm: 'vvvv-kk-pp', kansio}]. */
+async function kuukaudenKuvat(p, vuosi, kk) {
+  const r = mgrsRuutu(p), alku = `sentinel-s2-l2a-cogs/${r.kaista}/${r.vyo}/${r.ruutu}/${vuosi}/${kk}/`;
+  const v = await fetch(`${SATELLIITTI_URL}/?list-type=2&delimiter=/&prefix=${alku}`);
+  if (!v.ok) throw new Error(`Satelliittikuvien luettelo ei auennut (${v.status})`);
+  return [...(await v.text()).matchAll(/<Prefix>([^<]*_(\d{4})(\d\d)(\d\d)_\d+_L2A\/)<\/Prefix>/g)]
+    .map((m) => ({ pvm: `${m[2]}-${m[3]}-${m[4]}`, kansio: `${SATELLIITTI_URL}/${m[1]}` })).sort((a, b) => (a.pvm < b.pvm ? 1 : -1));
+}
+
+/** Pilvien, varjojen, lumen ja tyhjän osuus alueella [x pienin, y pienin, x suurin, y suurin], 40 metrin välein. */
+async function pilvisyys(kuva, [x1, y1, x2, y2]) {
+  const luokat = await avaa(kuva.kansio + 'SCL.tif'), t = luokat.tasot[1] ?? luokat.tasot[0], suhde = t.leveys / luokat.tasot[0].leveys, vali = Math.max(luokat.metria / suhde, (x2 - x1) / 60, (y2 - y1) / 60);
+  let n = 0, huonoja = 0;
+  for (let y = y1; y <= y2; y += vali) for (let x = x1; x <= x2; x += vali) {
+    const [i, j] = luokat.kuvaan([x, y]).map((k) => Math.floor(k * suhde)), s = Math.floor(i / t.pw), r = Math.floor(j / t.ph), pala = i >= 0 && j >= 0 && i < t.leveys && j < t.korkeus ? await luokat.pala(t, s, r) : null;
+    n++; if (!pala || HUONOT.has(pala.p[(j - r * t.ph) * t.pw + i - s * t.pw])) huonoja++;
+  }
+  return n ? huonoja / n : 1;
+}
+
+/**
+ * Uusin pilvetön kuva alueelta ennen päivää `ennen` ('vvvv-kk-pp'). Käy kuukaudet läpi uusimmasta alkaen, enintään `kuukausia`. Palauttaa kuvan tai null.
+ */
+async function uusinPilveton(alue, ennen, kuukausia = 8, edistyy = () => {}) {
+  const p = [(alue[0] + alue[2]) / 2, (alue[1] + alue[3]) / 2]; let [v, kk] = ennen.split('-').map(Number);
+  for (let i = 0; i < kuukausia; ) {
+    if (KUVAKUUKAUDET.includes(kk)) {
+      i++; edistyy(`${kk}/${v}`);
+      for (const kuva of (await kuukaudenKuvat(p, v, kk)).filter((x) => x.pvm <= ennen)) if (await pilvisyys(kuva, alue).catch(() => 1) <= PILVIA_ENINTAAN) return kuva;
+    }
+    kk--; if (!kk) { kk = 12; v--; }
+  }
+  return null;
+}
+
+/** Metsä on satelliittikuvassa hyvin tumma: kirkastus näytölle. Vain ulkoasua. */
+const KIRKASTUS = Uint8ClampedArray.from({ length: 256 }, (_, i) => 255 * (1 - Math.exp(-i / 62)) / (1 - Math.exp(-255 / 62)));
+
+/** Piirtää kuvasta karttaruudun (TM35FIN, vasen yläkulma x, y; metria kuvapistettä kohti) ImageData-olioon. */
+async function satelliittiruutu(kuva, x, y, metria, koko, tulos) {
+  const k = await avaa(kuva.kansio + 'TCI.tif'); k.lut = KIRKASTUS; k.tyhja = 0;
+  return kuvaruutu(k, x, y, metria, koko, tulos);
+}
+
+return { SATELLIITTI_URL, KUVAKUUKAUDET, PILVIA_ENINTAAN, kuukaudenKuvat, pilvisyys, uusinPilveton, satelliittiruutu };
+})();
+
+// ---- src/kartta/taustat.mjs
+__m['src/kartta/taustat.mjs'] = (() => {
+// Taustakartat ja ilmakuvat. Kaikki haetaan ETRS-TM35FIN-ruudukossa (JHS 180), joten kuvioiden rajat osuvat kuvaan ilman muunnosta.
+// Haku vie palveluun vain karttaruudun sijainnin, ei kuvioita eikä tilan tietoja. Hakkeri tallentaa ruutuja vain Hakkeri Maastossa käyttäjän painalluksesta (varasto.mjs).
+
+/** JHS 180 -ruudukko: vasen yläkulma, ruudun koko px ja tarkkuus m/px tasolla z. */
+const RUUDUKKO = { x0: -548576, y0: 8388608, koko: 256, metria: (z) => 8192 / 2 ** z };
+
+/** Karttaruudun rajat [x pienin, y pienin, x suurin, y suurin]. */
+const ruudunRajat = (z, x, y, koko) => { const m = RUUDUKKO.metria(z) * koko; return [RUUDUKKO.x0 + x * m, RUUDUKKO.y0 - (y + 1) * m, RUUDUKKO.x0 + (x + 1) * m, RUUDUKKO.y0 - y * m]; };
+
+// Maanmittauslaitoksen avoin karttakuvapalvelu (WMTS) käyttäjän omalla, maksuttomalla API-avaimella. Avain on vain käyttäjän selaimessa, ei koskaan työkalun tiedostossa.
+// Lähde: tekninen kuvaus, https://www.maanmittauslaitos.fi/en/node/11151: maastokartta, taustakartta ja ortokuva tasoilla 0–13 (tarkimmillaan 1 m/px), kiinteistöjaotus läpinäkyvänä tasoilla 10–13.
+// Palvelu vastaa virheellä 503, jos hakuja on liikaa yhtä aikaa. Siksi karttanäkymä yrittää uudelleen.
+const MML_PALVELIN = 'https://avoin-karttakuva.maanmittauslaitos.fi';
+/** Osoitteen perään käyttäjän avain. */
+const lisaaAvain = (url, avain) => `${url}${url.includes('?') ? '&' : '?'}api-key=${encodeURIComponent(avain)}`;
+/** Karttaruudun osoite avoimessa karttakuvapalvelussa. */
+const wmts = (taso, muoto) => (z, x, y, avain) => lisaaAvain(`${MML_PALVELIN}/avoin/wmts/1.0.0/${taso}/default/ETRS-TM35FIN/${z}/${y}/${x}.${muoto}`, avain);
+const LAHDE = 'Maanmittauslaitos (CC BY 4.0)';
+/** Tilarajojen väri kartalla. */
+const RAJAVARI = [255, 47, 208];
+
+/** pienin ja suurin = tarkkuustasot, joilta ruutuja haetaan. koko = ruudun koko px, oletus 256. Sitä tarkemmin katsottaessa kuva suurennetaan. avain = vaatii käyttäjän MML-avaimen. */
+const TAUSTAT = {
+  ei: { nimi: 'Ei taustaa' },
+  mml_ilmakuva: { nimi: 'Uusin tarkka ilmakuva', avain: true, ilmakuva: true, tumma: true }, // kerrokset: mml.mjs
+  satelliitti: { nimi: 'Satelliittikuva (uusin)', satelliitti: true, suurin: 10, lahde: 'Sisältää muokattua Copernicus Sentinel-2 -aineistoa', tumma: true },
+  oma: { nimi: 'Oma kuva tiedostosta', tumma: true }, // droonikuva tai ostettu kuva: kuva.mjs
+  maasto: { nimi: 'Maastokartta', url: wmts('maastokartta', 'png'), suurin: 13, avain: true, lahde: `Maastokartta: ${LAHDE}` },
+  tausta: { nimi: 'Taustakartta', url: wmts('taustakartta', 'png'), suurin: 13, avain: true, lahde: `Taustakartta: ${LAHDE}` },
+};
+/**
+ * Tilarajat eli kiinteistörekisterikartan rajat läpinäkyvänä päälle (CC BY 4.0, päivittyy öisin).
+ * Sijaintitarkkuus: kartta ei ratkaise rajaa. Rajamerkin ja kartan ero oli keskimäärin 1,2 m, ja noin viidesosa rajamerkeistä oli hävinnyt
+ * (Maanmittauslaitoksen julkaisu 112, Kiinteistörekisterikartan rajamerkkien sijaintitarkkuus).
+ */
+const KIINTEISTORAJAT = { nimi: 'Tilarajat', url: wmts('kiinteistojaotus', 'png'), koko: 256, vari: RAJAVARI, pienin: 10, suurin: 13, avain: true, lahde: `Tilarajat: ${LAHDE}, suuntaa antava` };
+
+return { RUUDUKKO, ruudunRajat, MML_PALVELIN, lisaaAvain, wmts, RAJAVARI, TAUSTAT, KIINTEISTORAJAT };
+})();
+
+// ---- src/kartta/mml.mjs
+__m['src/kartta/mml.mjs'] = (() => {
+// Maanmittauslaitoksen avoimet rajapinnat käyttäjän omalla, maksuttomalla API-avaimella: uusin ilmakuva, sen vuosiversiot ja kuvausvuosi.
+// Avain on vain käyttäjän selaimessa, ei koskaan työkalun tiedostossa. Aineisto CC BY 4.0.
+// Lähteet: karttakuvapalvelun tekninen kuvaus (WMTS), https://www.maanmittauslaitos.fi/en/node/11151: avoin ortokuva tasoilla 0–13 (1 m), taulukko antaa aineistolle tasot 0–15. Siksi tarkin taso kokeillaan.
+// Ortokuvien kyselypalvelu, https://www.maanmittauslaitos.fi/ortokuvien-ja-korkeusmallien-kyselypalvelu/tekninen-kuvaus: ortokuva_vari 0,5 m, TIME-parametria tukeva WMS ja vuosiversioiden kattavuus (OGC API Features).
+// Kattavuuden kentät kuvausvuosi ja time: Lohman 2024 (Theseus), QGIS-lisäosa Maanmittauslaitoksen ortokuville. WMS-tason nimi luetaan palvelun kuvauksesta.
+const { RUUDUKKO, ruudunRajat, MML_PALVELIN, lisaaAvain, wmts } = __m['src/kartta/taustat.mjs'];
+
+const ORTOT = `${MML_PALVELIN}/ortokuvat-ja-korkeusmallit`, VARIKUVA = 'ortokuva_vari';
+const AVAINOHJE = 'https://www.maanmittauslaitos.fi/rajapinnat/api-avaimen-ohje', TUNNUSSIVU = 'https://omatili.maanmittauslaitos.fi/user/new/avoimet-rajapintapalvelut';
+const LAHDE = 'Ortokuva: Maanmittauslaitos (CC BY 4.0)', WMS_PX = 1024, ODOTUS_MS = 20000;
+/** Avoimen ortokuvan tarkin taso, 1 m/px. */
+const AVOIN_TASO = 13;
+
+const wms = (taso, rajat, px, aika) => `${ORTOT}/wms/v2?service=WMS&version=1.1.1&request=GetMap&layers=${encodeURIComponent(taso)}&styles=&srs=EPSG:3067&bbox=${rajat.join(',')}&width=${px}&height=${px}&format=image/jpeg${aika ? `&time=${encodeURIComponent(aika)}` : ''}`;
+
+/** Lataa kuvan. Palauttaa kuvan tai null. luettava = kuvan sisältö pitää voida tarkistaa. */
+const lataa = (url, luettava = false) => new Promise((ok) => {
+  const k = new Image(), t = setTimeout(() => { k.src = ''; ok(null); }, ODOTUS_MS), valmis = (x) => { clearTimeout(t); ok(x); };
+  if (luettava) k.crossOrigin = 'anonymous'; k.onload = () => valmis(k); k.onerror = () => valmis(null); k.src = url;
+});
+/** Onko kuvassa sisältöä (tarkistetaan 2 x 2 km:n alalta, jotta järvi ei haittaa): yksivärinen kuva tarkoittaa, ettei palvelulla ole alueelta aineistoa. */
+function sisaltoa(kuva) {
+  const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.drawImage(kuva, 0, 0, 32, 32);
+  const p = g.getImageData(0, 0, 32, 32).data; for (let i = 4; i < p.length; i += 4) if (Math.abs(p[i] - p[0]) + Math.abs(p[i + 1] - p[1]) + Math.abs(p[i + 2] - p[2]) > 12) return true; return false;
+}
+const ruutu = ([px, py], z) => { const m = RUUDUKKO.metria(z) * RUUDUKKO.koko; return [z, Math.floor((px - RUUDUKKO.x0) / m), Math.floor((RUUDUKKO.y0 - py) / m)]; };
+
+/**
+ * Tutkii, kelpaako avain ja mitä palvelu antaa pisteen ympäriltä: {tarkin = WMTS:n tarkin taso, wms = vuosiversiot antavan tason nimi tai null}.
+ * Virhe kertoo syyn. Väärään avaimeen palvelu vastaa niin, ettei selain näe syytä, joten yhteys kokeillaan erikseen ilman avainta.
+ */
+async function tutkiAvain(avain, piste) {
+  const ortokuva = wmts('ortokuva', 'jpg'), kokeile = (z) => lataa(ortokuva(...ruutu(piste, z), avain));
+  let kunnossa = await kokeile(AVOIN_TASO); if (!kunnossa) { await new Promise((r) => setTimeout(r, 1500)); kunnossa = await kokeile(AVOIN_TASO); } // ruuhkassa palvelu hylkää osan pyynnöistä
+  if (!kunnossa) {
+    const yhteys = await fetch(`${MML_PALVELIN}/avoin/wmts/1.0.0/WMTSCapabilities.xml`, { credentials: 'omit' }).then(() => true, () => false);
+    throw new Error(yhteys ? 'Avain ei kelpaa. Tarkista, että kopioit koko avaimen ja että se on käytössä OmaTili-palvelussa.' : 'Maanmittauslaitoksen palveluun ei saada yhteyttä. Tarkista verkkoyhteys ja yritä uudelleen.');
+  }
+  const [t15, t14, taso] = await Promise.all([kokeile(15), kokeile(14), tutkiWms(avain, piste)]);
+  return { tarkin: t15 ? 15 : t14 ? 14 : AVOIN_TASO, wms: taso };
+}
+async function tutkiWms(avain, [x, y]) {
+  const nimet = await fetch(lisaaAvain(`${ORTOT}/wms/v2?service=WMS&request=GetCapabilities`, avain)).then((v) => (v.ok ? v.text() : '')).then((t) => [...t.matchAll(/<Name>\s*([^<]+?)\s*<\/Name>/g)].map((m) => m[1]), () => []);
+  const taso = nimet.find((n) => n === VARIKUVA) ?? nimet.find((n) => /ortokuva/i.test(n) && /vari/i.test(n) && !/vaara/i.test(n)) ?? VARIKUVA;
+  const kuva = await lataa(lisaaAvain(wms(taso, [x - 1000, y - 1000, x + 1000, y + 1000], 256), avain), true); return kuva && sisaltoa(kuva) ? taso : null;
+}
+
+/** Pisteestä saatavat ilmakuvat uusin ensin: [{vuosi, aika}]. Palvelu antaa vuoden, ei päivää. Tyhjä, jos tietoa ei saada. */
+async function kuvausvuodet(avain, [x, y]) {
+  const [a, b] = [Math.round(x / 100) * 100, Math.round(y / 100) * 100]; // palveluun lähtee vain 100 metriin pyöristetty piste
+  const d = await fetch(lisaaAvain(`${ORTOT}/features/v2/collections/${VARIKUVA}/items?bbox=${a - 1},${b - 1},${a + 1},${b + 1}&bbox-crs=http://www.opengis.net/def/crs/EPSG/0/3067&f=json`, avain)).then((v) => (v.ok ? v.json() : null), () => null).catch(() => null);
+  const vuodet = new Map(); for (const { properties: p } of d?.features ?? []) { const vuosi = Number(p?.kuvausvuosi) || Number(String(p?.time ?? '').slice(0, 4)); if (vuosi > 1900 && p.time) vuodet.set(vuosi, { vuosi, aika: String(p.time) }); }
+  return [...vuodet.values()].sort((p, q) => q.vuosi - p.vuosi);
+}
+
+/** Karttakerrokset: nopeat valmiit ruudut ja niiden päällä 0,5 metrin kuva, jos valmiit ruudut ovat karkeampia. mml = {tarkin, wms, vuodet, vuosi}. */
+function ilmakuvakerrokset({ tarkin = AVOIN_TASO, wms: taso = null, vuodet = [], vuosi = null } = {}) {
+  const kerros = (nimi, aika, lisa) => ({ nimi, url: (z, x, y, avain) => lisaaAvain(wms(taso, ruudunRajat(z, x, y, WMS_PX), WMS_PX, aika), avain), koko: WMS_PX, suurin: 14, ...lisa });
+  const valittu = taso && vuodet.find((v) => v.vuosi === vuosi); if (valittu) return [kerros(`mml-${vuosi}`, valittu.aika, { lahde: `${LAHDE}, kuvattu ${vuosi}` })];
+  const lahde = vuodet.length ? `${LAHDE}, kuvattu ${vuodet[0].vuosi}` : LAHDE;
+  return [{ nimi: 'mml', url: wmts('ortokuva', 'jpg'), suurin: tarkin, lahde }, ...(taso && tarkin < 14 ? [kerros('mml-tarkka', null, { pienin: 14 })] : [])];
+}
+/** Tarkkuus maastossa, m kuvapistettä kohti. */
+const tarkkuus = ({ tarkin, wms: taso }) => Math.max(0.5, Math.min(RUUDUKKO.metria(tarkin), taso ? 0.5 : Infinity));
+
+return { AVAINOHJE, AVOIN_TASO, tutkiAvain, kuvausvuodet, ilmakuvakerrokset, tarkkuus };
+})();
+
+// ---- src/kartta/varasto.mjs
+__m['src/kartta/varasto.mjs'] = (() => {
+// Karttaruudut laitteen muistiin, jotta kartat näkyvät metsässä ilman verkkoa. Toimii vain https-osoitteesta avatulla sivulla (selaimen Cache Storage).
+// Lisenssi: Maanmittauslaitoksen avoin aineisto on CC BY 4.0, joka sallii kopioinnin, kun lähde mainitaan. Rajapinnan ehdoissa ei puhuta tallentamisesta, mutta palvelua ei ole tarkoitettu
+// suuriin hakumääriin (https://www.maanmittauslaitos.fi/en/terms-of-use-for-the-open-interface). Siksi tallennetaan vain oman tilan alue käyttäjän painalluksesta ja haut tehdään harvakseltaan.
+// Ruudun tunnus on muotoa kerros/taso/sarake/rivi. Käyttäjän API-avainta ei tallenneta varastoon.
+const { RUUDUKKO } = __m['src/kartta/taustat.mjs'];
+
+const NIMI = 'hakkeri-kartat', TIEDOT = 'tiedot', osoite = (tunnus) => `https://hakkeri.invalid/${tunnus}`;
+const RINNAN = 4, YRITYKSIA = 5, ODOTUS_MS = 800; // hakuja yhtä aikaa, yrityksiä ruutua kohti ja odotus ruuhkan jälkeen (OMAT RAJAT)
+/** Karkein tallennettava taso: 16 m/px, jolla koko tila näkyy puhelimen ruudulla. */
+const KARKEIN = 9;
+
+/** Alueen [x pienin, y pienin, x suurin, y suurin] karttaruudut: [{tunnus, z, x, y, lahde}]. */
+function alueenRuudut(lahteet, [x1, y1, x2, y2]) {
+  const ruudut = [];
+  for (const lahde of lahteet) for (let z = Math.max(KARKEIN, lahde.pienin ?? 0); z <= (lahde.suurin ?? 13); z++) {
+    const m = RUUDUKKO.metria(z) * (lahde.koko ?? RUUDUKKO.koko), s = (v) => Math.floor((v - RUUDUKKO.x0) / m), r = (v) => Math.floor((RUUDUKKO.y0 - v) / m);
+    for (let y = r(y2); y <= r(y1); y++) for (let x = s(x1); x <= s(x2); x++) ruudut.push({ tunnus: `${lahde.nimi}/${z}/${x}/${y}`, z, x, y, lahde });
+  }
+  return ruudut;
+}
+
+/** Varasto tai null, jos selain ei salli tallennusta. tiedot = {pvm, tavuja, alue, mml} tai null, ja se on luettu, kun lupaus valmis täyttyy. */
+function luoVarasto() {
+  if (!globalThis.caches || !globalThis.isSecureContext) return null;
+  const auki = caches.open(NIMI).catch(() => null);
+  const v = {
+    tiedot: null,
+    hae: async (tunnus) => { const osuma = await (await auki)?.match(osoite(tunnus)); return osuma ? osuma.blob() : null; },
+    /**
+     * Hakee ja tallentaa ruudut. Jo tallennetut korvataan uusilla. Palauttaa {puuttuu, tavuja}.
+     * Virhe, jos avain ei kelpaa, verkkoa ei ole tai laitteen muisti on täynnä. Aiemmin tallennetut ruudut säilyvät silloinkin.
+     */
+    async tallenna(ruudut, avain, tiedot, edistyy = () => {}) {
+      const c = await auki; if (!c) throw new Error('Selain ei salli karttojen tallennusta.');
+      let i = 0, valmiita = 0, puuttuu = 0, tavuja = 0, virhe = null, perakkain = 0;
+      const yksi = async ({ tunnus, z, x, y, lahde }) => {
+        for (let n = 1; n <= YRITYKSIA && !virhe; n++) {
+          const r = await fetch(lahde.url(z, x, y, avain), { credentials: 'omit' }).catch(() => null);
+          if (r?.status === 401 || r?.status === 403) { virhe = new Error('Maanmittauslaitoksen avain ei kelpaa.'); return; }
+          const b = r?.ok ? await r.blob().catch(() => null) : null;
+          if (b?.type.startsWith('image/')) { await c.put(osoite(tunnus), new Response(b)).catch(() => { virhe = new Error('Puhelimen muisti ei riitä karttojen tallennukseen.'); }); tavuja += b.size; perakkain = 0; return; }
+          if (r?.status === 404 || r?.status === 400) break; // ruutua ei ole
+          await new Promise((ok) => { setTimeout(ok, n * ODOTUS_MS); });
+        }
+        puuttuu++; if (++perakkain >= 3 * RINNAN && !virhe) virhe = new Error('Yhteys Maanmittauslaitokseen katkesi. Yritä uudelleen paremmalla verkolla.');
+      };
+      await Promise.all(Array.from({ length: RINNAN }, async () => { while (i < ruudut.length && !virhe) { await yksi(ruudut[i++]); edistyy(Math.floor(100 * ++valmiita / ruudut.length)); } }));
+      if (virhe) throw virhe;
+      v.tiedot = { ...tiedot, tavuja, puuttuu }; await c.put(osoite(TIEDOT), new Response(JSON.stringify(v.tiedot))); return { puuttuu, tavuja };
+    },
+    async tyhjenna() { const c = await auki; if (c) for (const k of await c.keys()) await c.delete(k); v.tiedot = null; },
+  };
+  v.valmis = v.hae(TIEDOT).then(async (b) => { v.tiedot = b ? JSON.parse(await b.text()) : null; }).catch(() => {});
+  return v;
+}
+
+return { KARKEIN, alueenRuudut, luoVarasto };
+})();
+
+// ---- src/kartta/karttanakyma.mjs
+__m['src/kartta/karttanakyma.mjs'] = (() => {
+// Karttanäkymä, jota kaikki Hakkerin työkalut voivat käyttää: siirto, suurennus, vaihdettava tausta ja työkalun oma piirto päälle.
+// Käyttö:
+//   const kartta = luoKartta({ canvas, piirra: (g, kartta) => {…}, napautus: (piste, tapahtuma) => {…} });
+//   kartta.kohdista([x1, y1, x2, y2]); kartta.piirra();
+//   säiliö.append(luoTaustavalinta(kartta));   // valikko: ilmakuvat, satelliittikuva, oma kuva, kartat ja tilarajat
+// Kartat, ilmakuva ja tilarajat tulevat Maanmittauslaitokselta käyttäjän omalla avaimella. Työkalu, jonka pitää toimia ilman avainta, antaa varalähteen: luoKartta({ …, varalla: KAPSI }) (kapsi.mjs).
+// Pisteet ovat ETRS-TM35FIN-metrejä [itä, pohjoinen]. kartta.X(x) ja kartta.Y(y) muuntavat ne kuvapisteiksi.
+const { TAUSTAT, KIINTEISTORAJAT, RUUDUKKO } = __m['src/kartta/taustat.mjs'];
+const { uusinPilveton, satelliittiruutu } = __m['src/kartta/satelliitti.mjs'];
+const { avaaOmaKuva, kuvaruutu } = __m['src/kartta/kuva.mjs'];
+const { alueenRuudut } = __m['src/kartta/varasto.mjs'];
+const { tutkiAvain, kuvausvuodet, ilmakuvakerrokset, tarkkuus, AVOIN_TASO, AVAINOHJE, TUNNUSSIVU } = __m['src/kartta/mml.mjs'];
+
+const MUISTISSA = 700; // muistissa pidettävien ruutujen koko, yksikkö 256 x 256 px (noin 0,25 Mt)
+const RINNAN = 8, VIIVE_MS = 200, YRITYKSIA = 4, UUDELLEEN_MS = 700, TAUKO_MS = 20000; // hakuja yhtä aikaa, odotus näkymän pysähtymiseen, yrityksiä ruutua kohti peräkkäin, tauko ennen uutta yritystä ja ennen uutta kierrosta (OMAT RAJAT)
+const TALLENNE = 'hakkeri-kartta'; // yhteinen kaikille työkaluille ja niiden versioille: tausta ja oma MML-avain. Chrome ja Edge pitävät koneelta avattujen tiedostojen muistin yhteisenä, joten avain löytyy myös uuden nimisestä tiedostosta
+const paivays = (p) => p.split('-').reverse().map(Number).join('.'); // 2026-07-05 -> 5.7.2026
+const lueAsetus = () => { try { return JSON.parse(localStorage.getItem(TALLENNE) ?? '{}') ?? {}; } catch { return {}; } };
+const kirjoitaAsetus = (x) => { try { localStorage.setItem(TALLENNE, JSON.stringify({ ...lueAsetus(), ...x })); } catch { /* selain ei salli tallennusta: avainikkuna kertoo sen */ } };
+const avainTallessa = (avain) => !!avain && lueAsetus().avain === avain;
+
+/**
+ * Läpinäkyvän viivakartan viivat halutulla värillä ja selvästi näkyvinä. Varalähteen viiva on lähes läpinäkyvä (peittävyys enintään noin 10 %), joten se ei erotu ilmakuvasta.
+ * Kuva piirretään viisi kertaa itsensä päälle ja värjätään. Kuvapisteitä ei lueta, joten tämä toimii, vaikka palvelu ei sallisi kuvan lukemista.
+ */
+function vahvista(kuva, vari) {
+  const c = document.createElement('canvas'), W = c.width = kuva.naturalWidth, H = c.height = kuva.naturalHeight, g = c.getContext('2d'); g.drawImage(kuva, 0, 0);
+  for (let i = 0; i < 5; i++) g.drawImage(c, 0, 0);
+  g.globalCompositeOperation = 'source-in'; g.fillStyle = `rgb(${vari.join(',')})`; g.fillRect(0, 0, W, H); return c;
+}
+
+/**
+ * @param canvas piirtoalue. Koko tulee tyyleistä.
+ * @param piirra (g, kartta) työkalun oma sisältö taustan päälle
+ * @param napautus (piste, tapahtuma) lyhyt painallus ilman siirtoa
+ * @param raahaus {alas(piste, tapahtuma) -> true, jos työkalu ottaa raahauksen, siirto(piste, tapahtuma), ylos(piste, tapahtuma)}
+ * @param liike (piste) osoitin liikkuu kartalla ilman painallusta
+ * @param rulla 'aina' = hiiren rulla suurentaa, 'ctrl' = vain Ctrl pohjassa (sivulla, jota vieritetään)
+ * @param varasto laitteeseen tallennetut kartat (varasto.mjs) tai null: tallennettu ruutu luetaan aina ensin sieltä
+ * @param alareuna () -> px: näkymän alareunaa peittävän paneelin korkeus, jotta lähdemerkintä jää näkyviin
+ * @param varalla kartat ilman avainta (kapsi.mjs) tai null: silloin kartat vaativat avaimen, eikä niitä korvata toisella lähteellä
+ */
+function luoKartta({ canvas, piirra = () => {}, napautus = () => {}, raahaus = null, liike = null, rulla = 'ctrl', varalla = null, varasto = null, alareuna = () => 0 }) {
+  const g = canvas.getContext('2d'), muisti = new Map(), kuuntelijat = new Set(); let pyynto = 0, virheita = 0, onnistui = false, karttavika = false, maalaus = 0, ajastin = 0, nakyma = '', lataa = false, latausajastin = 0, haussa = 0; const jono = [], epaonnistui = new Map();
+  const omat = lueAsetus(), avain = omat.avain ?? ''; let omia = 0;
+  const taustat = varalla ? { ...TAUSTAT, ilmakuva: varalla.ilmakuva } : TAUSTAT, muistettu = !varalla && omat.tausta === 'ilmakuva' ? 'mml_ilmakuva' : omat.tausta;
+  /** Onko taustalle lähde: Maanmittauslaitoksen kartat vaativat avaimen, ellei varalähdettä ole. */
+  const avattavissa = (id) => !taustat[id].avain || !!k.avain || !!varalla?.[id];
+  const o = new Map(); let matka = 0, oma = false, valmisteltu = false; // osoittimet, jotka painavat karttaa
+  const k = {
+    canvas, x: 400000, y: 6900000, s: null, // keskipiste (m) ja suurennos (px/m)
+    taustat, varalla, tausta: taustat[muistettu] && (avain || !varalla || !taustat[muistettu].ilmakuva) ? muistettu : avain || !varalla ? 'mml_ilmakuva' : 'ilmakuva', rajat: omat.rajat ?? true, avain, kuva: null, tila: '', alue: null,
+    mml: null, oma: null, varallaPvm: null, vika: false, // Maanmittauslaitoksen ilmakuvan tila, käyttäjän oma kuva, varalähteen ilmakuvan päivitysaika ja se, ettei kartta auennut avaimella
+    /** Puuttuuko valitulta kartalta avain. */
+    get avainPuuttuu() { return !avattavissa(k.tausta) || (k.rajat && !k.avain && !varalla); },
+    X: (x) => canvas.clientWidth / 2 + (x - k.x) * k.s, Y: (y) => canvas.clientHeight / 2 - (y - k.y) * k.s,
+    piste: (px, py) => [k.x + (px - canvas.clientWidth / 2) / k.s, k.y - (py - canvas.clientHeight / 2) / k.s],
+    piirra() { if (!pyynto) pyynto = requestAnimationFrame(() => { pyynto = 0; maalaa(); }); },
+    /** Alue [x pienin, y pienin, x suurin, y suurin] näkyviin. osuus = kuinka suuren osan näkymästä se täyttää. */
+    kohdista(r, osuus = 0.9) {
+      [k.x, k.y] = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]; k.s = Math.max(0.005, Math.min(8, osuus * Math.min(canvas.clientWidth / (r[2] - r[0] + 1), canvas.clientHeight / (r[3] - r[1] + 1)))); k.piirra();
+    },
+    suurenna(kerroin, px = canvas.clientWidth / 2, py = canvas.clientHeight / 2) {
+      const s2 = Math.max(0.0005, Math.min(20, k.s * kerroin)), dx = px - canvas.clientWidth / 2, dy = py - canvas.clientHeight / 2;
+      k.x += dx / k.s - dx / s2; k.y -= dy / k.s - dy / s2; k.s = s2; k.piirra();
+    },
+    /** Asetukset: {tausta, rajat, avain}. Muistetaan selaimessa, paitsi oma kuva, joka valitaan joka kerta uudelleen. */
+    aseta(x) {
+      Object.assign(k, x); if (x.tausta !== 'oma') kirjoitaAsetus(x); virheita = 0; onnistui = false; k.vika = false; rajavirheita = 0; rajatAukesivat = false; rajavika = ''; epaonnistui.clear(); if ('avain' in x) { k.mml = null; for (const a of [...muisti.keys()]) if (a.startsWith('mml')) muisti.delete(a); }
+      if ('tausta' in x || 'avain' in x) { haku++; kerro(''); valmistele(); } julkaise(); k.piirra();
+    },
+    /** Ottaa käyttöön Maanmittauslaitoksen avaimen. Virhe kertoo, miksi avain ei kelpaa, eikä silloin mitään muutu. */
+    async otaAvain(uusi) { const tulos = await tutkiAvain(uusi, [k.x, k.y]); k.aseta({ avain: uusi, tausta: taustat[k.tausta].avain ? k.tausta : 'mml_ilmakuva' }); k.mml = { ...tulos, vuodet: [], vuosi: null }; if (taustat[k.tausta].ilmakuva) haeVuodet(); k.piirra(); },
+    /** Ilmakuvan vuosi, tyhjä = uusin. */
+    ilmakuva(vuosi) { if (k.mml) { k.mml.vuosi = Number(vuosi) || null; kerroIlmakuva(); k.piirra(); } },
+    /** Satelliittikuva ennen annettua päivää ('vvvv-kk-pp'), tyhjä = uusin. */
+    satelliitti(ennen) { k.ennen = ennen || null; k.kuva = null; kerro(''); haeSatelliitti(); k.piirra(); },
+    /** Käyttäjän oma kuva tiedostosta taustaksi. */
+    async omaKuva(tiedostot) {
+      k.aseta({ tausta: 'oma' }); const oma = ++haku; kerro('Avataan kuvaa…');
+      try {
+        const kuva = await avaaOmaKuva(tiedostot, (osuus) => { if (oma === haku) kerro(`Valmistellaan isoa kuvaa: ${osuus} %`); }); if (oma !== haku) return; k.oma = Object.assign(kuva, { tunnus: `oma-${++omia}` });
+        const [a, b] = [k.piste(0, canvas.clientHeight), k.piste(canvas.clientWidth, 0)], r = kuva.alue; if (r[2] < a[0] || r[0] > b[0] || r[3] < a[1] || r[1] > b[1]) k.kohdista(r);
+        valmistele();
+      } catch (e) { if (oma === haku) { k.oma = null; kerro(e.message); } }
+      k.piirra();
+    },
+    vaihdaVarit(on) { if (k.oma) { k.oma.vaihda = on; k.oma.tunnus = `oma-${++omia}`; k.piirra(); } },
+    /** Tallentaa alueen ilmakuvan, maastokartan, taustakartan ja tilarajat laitteeseen. Palauttaa {puuttuu, tavuja}. */
+    async tallennaKartat(alue, edistyy) {
+      if (!varasto) throw new Error('Kartat voi tallentaa vain verkko-osoitteesta avatussa työkalussa.'); if (!k.avain) throw new Error('Syötä ensin Maanmittauslaitoksen avain.');
+      const keski = [(alue[0] + alue[2]) / 2, (alue[1] + alue[3]) / 2], mml = { ...await tutkiAvain(k.avain, keski), vuodet: await kuvausvuodet(k.avain, keski), vuosi: null }; mml.tarkin = Math.min(14, mml.tarkin); // 0,5 m riittää, seuraava taso nelinkertaistaisi haut
+      const kerros = (id, l) => ({ ...l, nimi: `mml-${id}` }), ruudut = alueenRuudut([...ilmakuvakerrokset(mml), kerros('maasto', TAUSTAT.maasto), kerros('tausta', TAUSTAT.tausta), kerros('rajat', KIINTEISTORAJAT)], alue);
+      const tulos = await varasto.tallenna(ruudut, k.avain, { pvm: tanaan(), alue, mml }, edistyy); k.mml = null; muisti.clear(); epaonnistui.clear(); valmistele(); k.piirra(); return tulos;
+    },
+    kuuntele(f) { kuuntelijat.add(f); f(tilateksti()); },
+  };
+  const tilateksti = () => [k.tila, k.rajat && rajavika, lataa && 'Ladataan karttaa…'].filter(Boolean).join(' '), julkaise = () => { for (const f of kuuntelijat) f(tilateksti()); };
+  const kerro = (t) => { if (t !== k.tila) { k.tila = t; julkaise(); } };
+  /** Kertoo latauksesta, jos se kestää yli sekunnin. */
+  const latausnakyy = () => { const on = haussa + jono.length > 0; if (on && !lataa && !latausajastin) latausajastin = setTimeout(() => { latausajastin = 0; if (haussa + jono.length) { lataa = true; julkaise(); } }, 1000); if (!on) { clearTimeout(latausajastin); latausajastin = 0; if (lataa) { lataa = false; julkaise(); } } };
+  const tanaan = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+  let haku = 0, vuosipaikka = null, rajavirheita = 0, rajatAukesivat = false, rajavika = '';
+  /** Valitun taustan tiedot, jotka pitää hakea ennen piirtoa tai kertoa käyttäjälle. */
+  function valmistele() {
+    const t = taustat[k.tausta]; if (t.satelliitti) haeSatelliitti(); else if (!avattavissa(k.tausta)) kerro('Tämä kartta tarvitsee Maanmittauslaitoksen API-avaimen.'); else if (t.ilmakuva) haeIlmakuva(); else if (k.tausta === 'oma') kerroOma();
+    if (varalla && (k.tausta === 'ilmakuva' || k.tausta === 'oma') && !k.varallaPvm) { k.varallaPvm = '…'; varalla.paivitys().then((x) => { k.varallaPvm = x; julkaise(); k.piirra(); }); }
+  }
+  const kerroOma = () => { const o = k.oma; kerro(o ? [`Oma kuva ${o.nimi}, tarkkuus ${o.metria < 1 ? `${(100 * o.metria).toLocaleString('fi-FI', { maximumFractionDigits: 0 })} cm` : `${o.metria.toLocaleString('fi-FI', { maximumFractionDigits: 1 })} m`}${o.pvm ? `, tiedosto tehty ${paivays(o.pvm)}` : ''}.`, ...o.huom].join(' ') : 'Valitse kuvatiedosto (GeoTIFF).'); };
+  const kerroIlmakuva = () => { const m = k.mml, v = m.vuosi ?? m.vuodet[0]?.vuosi; kerro(`Ilmakuva ${v ?? '(kuvausvuosi ei selvinnyt)'}, tarkkuus ${tarkkuus(m).toLocaleString('fi-FI')} m`); };
+  async function haeIlmakuva() {
+    if (!k.avain || !k.s) return; if (k.mml?.tarkin) { if (vuosiVanhentunut()) haeVuodet(); else kerroIlmakuva(); return; }
+    const oma = ++haku; k.mml = {}; try { await varasto?.valmis; const tulos = varasto?.tiedot?.mml ?? await tutkiAvain(k.avain, [k.x, k.y]); if (oma !== haku) return; k.mml = { vuodet: [], vuosi: null, ...tulos }; haeVuodet(); } catch (e) { if (oma === haku) { k.mml = { virhe: true }; k.vika = true; kerro(e.message); } }
+    k.piirra();
+  }
+  const vuosiVanhentunut = () => k.mml?.tarkin && !(vuosipaikka?.m === k.mml && Math.hypot(k.x - vuosipaikka.p[0], k.y - vuosipaikka.p[1]) < 3000);
+  /** Kuvausvuosi näkymän keskeltä. Naapurikarttalehdet voi olla kuvattu eri vuosina, joten tieto haetaan uudelleen, kun kartta on siirtynyt. */
+  async function haeVuodet() {
+    const m = k.mml, p = [k.x, k.y]; vuosipaikka = { m, p }; const vuodet = await kuvausvuodet(k.avain, p); if (k.mml !== m || vuosipaikka.p !== p) return;
+    if (vuodet.length || !varasto?.tiedot) m.vuodet = vuodet; if (!m.vuodet.some((v) => v.vuosi === m.vuosi)) m.vuosi = null; if (taustat[k.tausta].ilmakuva) kerroIlmakuva(); julkaise(); k.piirra();
+  }
+  const kerroSatelliitti = () => kerro(k.kuva ? `Satelliittikuva ${paivays(k.kuva.pvm)}, tarkkuus 10 m` : 'Pilvetöntä satelliittikuvaa ei löytynyt.');
+  async function haeSatelliitti() {
+    if (!taustat[k.tausta].satelliitti || !k.s) return; if (k.kuva) { kerroSatelliitti(); return; }
+    const oma = ++haku, nakyva = [...k.piste(0, canvas.clientHeight), ...k.piste(canvas.clientWidth, 0)], pieni = nakyva[2] - nakyva[0] < 12000 && nakyva[3] - nakyva[1] < 12000;
+    const alue = k.alue ?? (pieni ? nakyva : [k.x - 2000, k.y - 2000, k.x + 2000, k.y + 2000]);
+    kerro('Haetaan pilvetöntä satelliittikuvaa…');
+    try {
+      const kuva = await uusinPilveton(alue, k.ennen ?? tanaan(), 12, (kk) => { if (oma === haku) kerro(`Haetaan pilvetöntä satelliittikuvaa: ${kk}…`); });
+      if (oma !== haku) return;
+      k.kuva = kuva; kerroSatelliitti();
+    } catch { if (oma === haku) kerro('Satelliittikuvan haku ei onnistunut. Tarkista verkkoyhteys.'); }
+    k.piirra();
+  }
+
+  /** Karttaruutu muistista tai jonoon haettavaksi. Palauttaa kuvan, jos se on valmis. */
+  function ruutu(lahde, nimi, z, x, y, hae = true) {
+    const avain = `${nimi}/${z}/${x}/${y}`, vika = epaonnistui.get(avain); let r = muisti.get(avain);
+    if (r) { muisti.delete(avain); muisti.set(avain, r); if (hae) { r.maalaus = maalaus; if (r.valmis) { if (lahde.vari) rajatAukesivat = true; else if (!lahde.piirra) onnistui = true; } } return r.valmis ? r.kuva : null; }
+    if (!hae || (vika && performance.now() < vika.aika)) return null;
+    r = { avain, valmis: false, kuva: null, maalaus, hinta: ((lahde.koko ?? RUUDUKKO.koko) / 256) ** 2 }; muisti.set(avain, r); jono.push(r);
+    const loppu = (f) => () => { if (r.peruttu) return; haussa--; f(); latausnakyy(); k.piirra(); };
+    const valmis = loppu(() => { r.valmis = true; if (lahde.vari) { rajatAukesivat = true; if (rajavika) { rajavika = ''; julkaise(); } } else if (!lahde.piirra) { onnistui = true; if (k.mml?.virhe && lahde.nimi === 'mml') { k.mml = { tarkin: AVOIN_TASO, wms: null, vuodet: [], vuosi: null }; k.vika = false; haeVuodet(); } if (karttavika) { karttavika = k.vika = false; kerro(''); valmistele(); } } });
+    const virhe = loppu(() => {
+      const n = (vika?.n ?? 0) % YRITYKSIA + 1; muisti.delete(avain); epaonnistui.set(avain, { n, aika: performance.now() + (n < YRITYKSIA ? n * UUDELLEEN_MS : TAUKO_MS) }); if (n < YRITYKSIA) setTimeout(k.piirra, n * UUDELLEEN_MS + 20); // uusi yritys hetken päästä: ruuhkainen palvelu hylkää osan hauista
+      if (lahde.vari) { if (++rajavirheita > 3 && !rajatAukesivat) { rajavika = 'Tilarajat eivät auenneet.'; julkaise(); } } else if (++virheita > 3 && !onnistui && !lahde.piirra) {
+        karttavika = true; k.vika = !!lahde.avain; kerro(lahde.avain ? 'Maanmittauslaitoksen kartta ei auennut. Tarkista avain ja verkkoyhteys.' : 'Taustakartta ei auennut. Tarkista verkkoyhteys tai valitse toinen tausta.');
+      }
+    });
+    r.aloita = lahde.piirra ? () => {
+      const m = RUUDUKKO.metria(z), c = document.createElement('canvas'), n = c.width = c.height = RUUDUKKO.koko, d = new ImageData(n, n);
+      lahde.piirra(RUUDUKKO.x0 + x * n * m, RUUDUKKO.y0 - y * n * m, m, n, d.data).then(() => { c.getContext('2d').putImageData(d, 0, 0); r.kuva = c; valmis(); }).catch(virhe);
+    } : () => {
+      const kuva = new Image();
+      kuva.onload = () => { r.kuva = lahde.vari ? vahvista(kuva, lahde.vari) : kuva; valmis(); }; kuva.onerror = virhe;
+      if (varasto) varasto.hae(avain).catch(() => null).then((tallennettu) => { if (r.peruttu) return; if (!tallennettu) { kuva.src = lahde.url(z, x, y, k.avain); return; } const u = URL.createObjectURL(tallennettu); kuva.addEventListener('load', () => URL.revokeObjectURL(u)); kuva.src = u; });
+      else kuva.src = lahde.url(z, x, y, k.avain);
+      r.keskeyta = () => { kuva.onload = kuva.onerror = null; kuva.src = ''; };
+    };
+    return null;
+  }
+  /** Vanhan näkymän ruudut pois jonosta ja kesken olevista hauista, muuten hidas palvelu tekisi ensin turhat haut. */
+  function siivoa() {
+    for (let i = jono.length - 1; i >= 0; i--) if (jono[i].maalaus !== maalaus) muisti.delete(jono.splice(i, 1)[0].avain);
+    for (const r of [...muisti.values()]) if (!r.valmis && r.keskeyta && r.maalaus !== maalaus) { r.peruttu = true; r.keskeyta(); haussa--; muisti.delete(r.avain); }
+    let koko = 0; for (const r of [...muisti.values()].reverse()) { koko += r.hinta; if (koko > MUISTISSA && r.valmis && r.maalaus !== maalaus) muisti.delete(r.avain); }
+    const nyt = `${k.x} ${k.y} ${k.s}`; if (jono.length) { clearTimeout(ajastin); ajastin = setTimeout(kaynnista, nyt === nakyma ? 0 : VIIVE_MS); } nakyma = nyt; latausnakyy();
+  }
+  function kaynnista() { while (jono.length && haussa < RINNAN) { haussa++; jono.shift().aloita(); } }
+
+  /** Valitun taustan kerrokset alimmasta alkaen. Oma kuva piirtyy ilmakuvan päälle, koska se kattaa yleensä vain osan näkymästä. */
+  function kerrokset() {
+    const t = taustat[k.tausta], mml = k.avain ? ilmakuvakerrokset(k.mml?.tarkin ? k.mml : {}) : [], vanha = varalla ? [{ ...varalla.ilmakuva, nimi: 'ilmakuva', lahde: `${varalla.ilmakuva.lahde}${/\d/.test(k.varallaPvm) ? `, aineisto ${k.varallaPvm}` : ''}` }] : [];
+    if (t.satelliitti) return k.kuva ? [{ ...t, nimi: `satelliitti-${k.kuva.pvm}`, lahde: `${t.lahde}, ${paivays(k.kuva.pvm)}`, piirra: (...a) => satelliittiruutu(k.kuva, ...a) }] : [];
+    if (t.ilmakuva) return mml; if (k.tausta === 'ilmakuva') return vanha;
+    if (k.tausta === 'oma') { const o = k.oma; return [...(k.avain ? mml : vanha), ...(o ? [{ nimi: o.tunnus, lahde: `Oma kuva: ${o.nimi}`, suurin: Math.max(0, Math.ceil(Math.log2(8192 / o.metria))), piirra: (...a) => kuvaruutu(o, ...a) }] : [])]; }
+    if (t.avain) return k.avain ? [{ ...t, nimi: `mml-${k.tausta}` }] : varalla ? [{ ...varalla[k.tausta], nimi: k.tausta }] : [];
+    return [];
+  }
+  const rajakerros = () => (!k.rajat ? null : k.avain ? { ...KIINTEISTORAJAT, nimi: 'mml-rajat' } : varalla ? { ...varalla.rajat, nimi: 'rajat' } : null);
+  function maalaaTausta(lahde) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W = canvas.clientWidth, H = canvas.clientHeight, n = lahde.koko ?? RUUDUKKO.koko;
+    const z = Math.max(0, Math.min(lahde.suurin ?? 14, Math.round(Math.log2(8192 * k.s * dpr)))); if (z < (lahde.pienin ?? 0)) return;
+    const m = RUUDUKKO.metria(z) * n, [xa, ya] = k.piste(0, 0), [xb, yb] = k.piste(W, H);
+    if ((xb - xa) / m > 24) return;
+    const oma = lahde.nimi;
+    g.imageSmoothingEnabled = true;
+    for (let y = Math.floor((RUUDUKKO.y0 - ya) / m); y <= Math.floor((RUUDUKKO.y0 - yb) / m); y++) for (let x = Math.floor((xa - RUUDUKKO.x0) / m); x <= Math.floor((xb - RUUDUKKO.x0) / m); x++) {
+      const px = Math.round(k.X(RUUDUKKO.x0 + x * m)), py = Math.round(k.Y(RUUDUKKO.y0 - y * m)), w = Math.round(k.X(RUUDUKKO.x0 + (x + 1) * m)) - px, h = Math.round(k.Y(RUUDUKKO.y0 - (y + 1) * m)) - py;
+      const kuva = ruutu(lahde, oma, z, x, y);
+      if (kuva) { g.drawImage(kuva, px, py, w, h); continue; }
+      const puuttuu = !!varasto && epaonnistui.has(`${oma}/${z}/${x}/${y}`); // ilman verkkoa: haetaan karkeampi ruutu varastosta
+      for (let u = 1; u <= 5 && z - u >= (lahde.pienin ?? 0); u++) { // karkeampi ruutu näkyy sen aikaa, kun tarkka latautuu
+        const j = 2 ** u, e = ruutu(lahde, oma, z - u, Math.floor(x / j), Math.floor(y / j), puuttuu);
+        if (e) { g.drawImage(e, (x % j) * n / j, (y % j) * n / j, n / j, n / j, px, py, w, h); break; }
+      }
+    }
+  }
+
+  function maalaa() {
+    const W = canvas.clientWidth, H = canvas.clientHeight, dpr = window.devicePixelRatio || 1;
+    if (!W || !H || !k.s) return;
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+    canvas.dataset.nakyma = [k.x, k.y, k.s].join(' '); // selaintestille
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    if (!valmisteltu) { valmisteltu = true; valmistele(); } else if (taustat[k.tausta].ilmakuva && !o.size && vuosiVanhentunut()) haeVuodet();
+    const alla = kerrokset(), rajat = rajakerros(); maalaus++; for (const t of alla) maalaaTausta(t); if (rajat) maalaaTausta(rajat);
+    siivoa(); g.save(); piirra(g, k); g.restore();
+    const lahteet = [...alla.map((t) => t.lahde), k.s > 0.1 && rajat?.lahde].filter(Boolean);
+    if (lahteet.length) {
+      g.font = '11px system-ui, Roboto, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'bottom';
+      const w = Math.min(W, Math.max(...lahteet.map((x) => g.measureText(x).width)) + 10), h = 14 * lahteet.length + 3, H2 = H - alareuna(); // vasen alakulma: suurennuspainikkeet ovat oikealla
+      g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, H2 - h, w, h); g.fillStyle = '#fff'; lahteet.forEach((x, i) => g.fillText(x, 5, H2 - 2 - 14 * (lahteet.length - 1 - i)));
+    }
+  }
+
+  // Siirto sormella tai hiirellä, kaksi sormea suurentaa, lyhyt painallus on napautus
+  const kohta = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    canvas.setPointerCapture(e.pointerId); if (!o.size) { matka = 0; oma = !!raahaus?.alas(k.piste(...kohta(e)), e); }
+    o.set(e.pointerId, kohta(e));
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const ed = o.get(e.pointerId), nyt = kohta(e);
+    if (!ed) { if (liike && !o.size) liike(k.piste(...nyt), e); return; }
+    if (o.size === 1) { matka += Math.hypot(nyt[0] - ed[0], nyt[1] - ed[1]); if (oma) raahaus.siirto(k.piste(...nyt), e); else { k.x -= (nyt[0] - ed[0]) / k.s; k.y += (nyt[1] - ed[1]) / k.s; } } else {
+      const muu = [...o].find(([id]) => id !== e.pointerId)[1];
+      k.suurenna(Math.hypot(nyt[0] - muu[0], nyt[1] - muu[1]) / Math.max(1, Math.hypot(ed[0] - muu[0], ed[1] - muu[1])), (nyt[0] + muu[0]) / 2, (nyt[1] + muu[1]) / 2);
+      k.x -= (nyt[0] - ed[0]) / 2 / k.s; k.y += (nyt[1] - ed[1]) / 2 / k.s; matka = 99;
+    }
+    o.set(e.pointerId, nyt); k.piirra();
+  });
+  const pois = (e, peruttu) => {
+    if (!o.delete(e.pointerId) || o.size) return;
+    const p = k.piste(...kohta(e)); if (oma) { oma = false; raahaus.ylos(p, e, peruttu || matka <= 6); if (matka > 6) return; }
+    if (!peruttu && matka <= 12) napautus(p, e);
+  };
+  canvas.addEventListener('pointerup', (e) => pois(e, false)); canvas.addEventListener('pointercancel', (e) => pois(e, true));
+  canvas.addEventListener('wheel', (e) => { if (rulla === 'ctrl' && !e.ctrlKey) return; e.preventDefault(); k.suurenna(Math.exp(-Math.max(-150, Math.min(150, e.deltaY)) / 400), ...kohta(e)); }, { passive: false });
+  if (window.ResizeObserver) new ResizeObserver(() => k.piirra()).observe(canvas); else window.addEventListener('resize', k.piirra);
+  document.addEventListener('teema', k.piirra);
+  return k;
+}
+
+const TYYLIT = '.karttaikkuna{max-width:480px;border:1px solid var(--reuna,#888);border-radius:12px;padding:18px 20px;background:var(--pinta,Canvas);color:var(--teksti,CanvasText);line-height:1.5}.karttaikkuna::backdrop{background:rgba(0,0,0,.5)}.karttaikkuna h2{margin:0 0 6px;font-size:1.15rem}.karttaikkuna ol{padding-left:20px;margin:10px 0}.karttaikkuna li{margin:6px 0}.karttaikkuna a{color:inherit}.karttaikkuna input{width:100%;box-sizing:border-box;margin:4px 0}.karttaikkuna .avaintila{color:var(--korostus,inherit);font-weight:600}.karttaikkuna .napit{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.karttavalinta [hidden]{display:none!important}.karttavalinta .vika{color:var(--teksti,inherit);font-weight:600}';
+const el = (t, a = {}, ...l) => { const e = Object.assign(document.createElement(t), a); e.append(...l); return e; };
+
+/** Ohje ja kenttä Maanmittauslaitoksen avaimelle. */
+function avaaAvainikkuna(kartta, valmis) {
+  const linkki = (href, teksti) => el('a', { href, target: '_blank', rel: 'noopener noreferrer', textContent: teksti }), viesti = el('p', { className: 'karttatila' }); viesti.setAttribute('role', 'status');
+  const tallessa = avainTallessa(kartta.avain), kentta = el('input', { type: 'text', ariaLabel: 'API-avain', placeholder: kartta.avain ? 'Liitä uusi avain vain, jos haluat vaihtaa sen' : 'Liitä API-avain tähän', autocomplete: 'off', spellcheck: false }), kayta = el('button', { type: 'submit', className: 'paa', textContent: kartta.avain ? 'Vaihda avain' : 'Ota käyttöön' });
+  const sulje = el('button', { type: 'button', textContent: 'Sulje' }), pois = el('button', { type: 'button', textContent: 'Poista avain', hidden: !kartta.avain });
+  const tila = el('p', { className: 'avaintila', hidden: !kartta.avain, textContent: tallessa ? '✓ Avain tallessa tässä selaimessa. Sitä ei tarvitse syöttää uudelleen, ei myöskään työkalun uuteen versioon.' : 'Avain on käytössä vain, kunnes suljet tämän sivun: selain estää tallennuksen.' });
+  const lomake = el('form', {}, el('h2', { textContent: 'Maanmittauslaitoksen kartat' }), el('p', { textContent: 'Uusin ilmakuva, maastokartta, taustakartta ja tilarajat tulevat suoraan Maanmittauslaitokselta. Se vaatii oman, maksuttoman API-avaimen, joka syötetään kerran.' }), tila,
+    el('ol', {}, el('li', {}, linkki(TUNNUSSIVU, 'Luo tunnus OmaTili-palveluun'), ' ja kirjaudu sisään.'), el('li', {}, 'Luo palvelussa uusi API-avain ja kopioi se. ', linkki(AVAINOHJE, 'Maanmittauslaitoksen ohje')), el('li', {}, 'Liitä avain tähän:', kentta)),
+    el('p', { className: 'karttatila', textContent: 'Avain on vain tämän selaimen muistissa. Se ei tule suunnitelmaan, muihin vietäviin tiedostoihin eikä työkalun tiedostoon. Selaustietojen tyhjennys poistaa sen.' }), viesti, el('div', { className: 'napit' }, kayta, pois, sulje));
+  const ikkuna = el('dialog', { className: 'karttaikkuna', ariaLabel: 'Maanmittauslaitoksen kartat' }, lomake);
+  lomake.addEventListener('submit', async (e) => {
+    e.preventDefault(); const uusi = kentta.value.trim(); if (!uusi) { viesti.textContent = 'Liitä avain ensin kenttään.'; return; }
+    kayta.disabled = true; viesti.textContent = 'Kokeillaan avainta…';
+    try { await kartta.otaAvain(uusi); if (avainTallessa(uusi)) ikkuna.close(); else viesti.textContent = 'Avain toimii, mutta selain estää sen tallennuksen. Se pitää syöttää uudelleen, kun sivu avataan seuraavan kerran. Salli tälle tiedostolle sivustotietojen tallennus tai käytä tavallista selainikkunaa yksityisen sijaan.'; } catch (x) { viesti.textContent = x.message; } kayta.disabled = false;
+  });
+  pois.addEventListener('click', () => { kartta.aseta({ avain: '', tausta: kartta.varalla && kartta.taustat[kartta.tausta].ilmakuva ? 'ilmakuva' : kartta.tausta }); ikkuna.close(); }); sulje.addEventListener('click', () => ikkuna.close()); ikkuna.addEventListener('close', () => { ikkuna.remove(); valmis(); });
+  document.body.append(ikkuna); ikkuna.showModal(); kentta.focus();
+}
+
+/** Valikko taustan vaihtoon: lisää palautettu elementti kartan viereen. Tyylit: luokat karttavalinta ja karttatila. */
+function luoTaustavalinta(kartta) {
+  document.head.append(el('style', { textContent: TYYLIT }));
+  const tausta = el('select', { ariaLabel: 'Kartan tausta' }, ...Object.entries(kartta.taustat).map(([id, t]) => el('option', { value: id, textContent: t.nimi })));
+  const vuosi = new Date().getFullYear(), ajat = el('select', { ariaLabel: 'Satelliittikuvan ajankohta' }, el('option', { value: '', textContent: 'uusin pilvetön' }), ...Array.from({ length: 6 }, (_, i) => vuosi - i).map((v) => el('option', { value: `${v}-08-31`, textContent: `kesä ${v}` })));
+  const vuodet = el('select', { ariaLabel: 'Ilmakuvan vuosi' }), avain = el('button', { type: 'button', className: 'pieni' }), tiedosto = el('input', { type: 'file', multiple: true, accept: '.tif,.tiff,.tfw', hidden: true, ariaLabel: 'Oma kuva' }), valitse = el('button', { type: 'button', className: 'pieni' }), nayta = el('button', { type: 'button', className: 'pieni', textContent: 'Näytä kuva' });
+  const varit = el('input', { type: 'checkbox' }), varivalinta = el('label', { title: 'Osassa satelliittikuvista sininen ja punainen ovat eri järjestyksessä.' }, varit, ' Vaihda punainen ja sininen');
+  const rajat = el('input', { type: 'checkbox', checked: kartta.rajat }), tila = el('span', { className: 'karttatila' }); tila.setAttribute('aria-live', 'polite');
+  let vuosilista = null;
+  const paivita = () => {
+    const t = kartta.taustat[kartta.tausta], m = kartta.mml, oma = kartta.tausta === 'oma'; tausta.value = kartta.tausta; ajat.hidden = !t.satelliitti;
+    const l = t.ilmakuva && m?.wms && m.vuodet.length > 1 ? m.vuodet : []; vuodet.hidden = !l.length;
+    if (l !== vuosilista) { vuosilista = l; vuodet.replaceChildren(...l.map((v, i) => el('option', { value: i ? v.vuosi : '', textContent: i ? v.vuosi : `uusin (${v.vuosi})` }))); } vuodet.value = m?.vuosi ?? '';
+    avain.hidden = !t.avain && kartta.tausta !== 'ilmakuva' && !kartta.avainPuuttuu; avain.textContent = kartta.avain ? (kartta.vika ? 'Vaihda avain' : avainTallessa(kartta.avain) ? 'Avain tallessa' : 'Avain') : kartta.varalla ? 'Uudempi ilmakuva' : 'Syötä MML-avain'; avain.classList.toggle('paa', kartta.vika || (!kartta.avain && !kartta.varalla));
+    valitse.hidden = !oma; valitse.textContent = kartta.oma ? 'Vaihda kuva' : 'Valitse kuva'; nayta.hidden = !oma || !kartta.oma; varivalinta.hidden = !oma || !kartta.oma?.vaihdettava; varit.checked = !!kartta.oma?.vaihda;
+    for (const x of tausta.options) if (x.value === 'ilmakuva') x.textContent = /\d/.test(kartta.varallaPvm) ? `Ilmakuva (aineisto ${kartta.varallaPvm})` : kartta.taustat.ilmakuva.nimi;
+  };
+  const avaaAvain = () => avaaAvainikkuna(kartta, paivita);
+  tausta.addEventListener('change', () => { if (kartta.taustat[tausta.value].avain && !kartta.avain && !kartta.varalla?.[tausta.value]) { tausta.value = kartta.tausta; avaaAvain(); return; } kartta.aseta({ tausta: tausta.value }); if (kartta.tausta === 'oma' && !kartta.oma) tiedosto.click(); });
+  ajat.addEventListener('change', () => kartta.satelliitti(ajat.value)); vuodet.addEventListener('change', () => kartta.ilmakuva(vuodet.value)); avain.addEventListener('click', avaaAvain); rajat.addEventListener('change', () => kartta.aseta({ rajat: rajat.checked }));
+  valitse.addEventListener('click', () => tiedosto.click()); tiedosto.addEventListener('change', async () => { if (tiedosto.files.length) await kartta.omaKuva([...tiedosto.files]); tiedosto.value = ''; }); nayta.addEventListener('click', () => kartta.kohdista(kartta.oma.alue)); varit.addEventListener('change', () => kartta.vaihdaVarit(varit.checked));
+  kartta.kuuntele((t) => { tila.textContent = t; tila.classList.toggle('vika', kartta.vika || kartta.avainPuuttuu); paivita(); });
+  return el('div', { className: 'karttavalinta' }, tausta, ajat, vuodet, avain, valitse, tiedosto, nayta, el('label', { title: 'Kiinteistörekisterikartan rajat. Kartta on suuntaa antava: ero maastoon on keskimäärin noin metri, yksittäisissä kohdissa enemmän.' }, rajat, ' Tilarajat'), varivalinta, tila);
+}
+
+return { luoKartta, luoTaustavalinta };
+})();
+/* KARTTA-LOPPU */
+</script>
+<script>
 'use strict';
 /* Maastotyökalu: maastokäynnin mittausten kirjaus puhelimella ilman verkkoa. Ei analyysia.
    Tiedot tallentuvat selaimen muistiin (localStorage) jokaisen muutoksen jälkeen.
    Vienti: yksi maastokaynti-tiedosto, jossa taulut koealat, havainnot ja kuviot_maasto ovat peräkkäin
    (CSV: UTF-8, puolipiste, desimaalipilkku). Sama tiedosto luetaan Hakkeri Suunnitelmaan ja takaisin puhelimeen. */
 
-const VERSIO = '1.0', KOONTI = '28.12.2026 klo 20.16'; // KOONTI: kokoaja lisää päivän ja kellonajan
+const VERSIO = '1.1', KOONTI = '28.12.2026 klo 20.46'.replace(/^__.*/, 'ei tiedossa'); // KOONTI: kokoaja lisää päivän ja kellonajan
 /** Tiedostoon liitetty erillinen aineisto (rakenna-oma.mjs): {tunnus, ilmoitus, kuviot, koealat}. Oma tunnus pitää sen erossa saman laitteen oikeista mittauksista. */
 const AINEISTO = JSON.parse(document.getElementById('pohja-aineisto')?.textContent ?? 'null');
 const LIITE = AINEISTO ? `_${AINEISTO.tunnus}` : '';
@@ -408,7 +1281,7 @@ function luePohjaXml(teksti) {
   }
   return tulos;
 }
-/** Harvennus ja syntytapa suunnitelman huomautuksesta: "Harvennettu 10/2019. Istutettu." tai "Istutettu (kuusi)." Samat säännöt kuin laskurissa (suunnitelma.mjs). */
+/** Harvennus ja syntytapa suunnitelman huomautuksesta: "Harvennettu 3/2021. Istutettu." tai "Istutettu (kuusi)." Samat säännöt kuin laskurissa (suunnitelma.mjs). */
 function lueHuomautus(teksti) {
   const synty = {}, nimet = { mänty: 1, kuusi: 2, rauduskoivu: 3 };
   for (const [, , tapa, lajit] of (teksti || '').matchAll(/(^|\s)(Istutettu|Kylvetty|Luontainen)(?: \(([^()]*)\))?\.(?=\s|$)/g))
@@ -574,105 +1447,106 @@ function tassaHtml() {
 }
 
 /* ---------- Kartta ---------- */
-const kartta = { x: null, y: null, s: 1, valittu: null, osoittimet: new Map(), liike: 0 }; // x, y = keskipiste TM35FIN, s = px/m
+// Taustakartat, ilmakuva ja tilarajat tulevat yhteisestä karttakoodista (src/kartta), samat kuin Hakkeri Suunnitelmassa. Maanmittauslaitoksen avain syötetään kerran ja se jää vain puhelimen selaimeen.
+const { luoKartta, luoTaustavalinta } = __m['src/kartta/karttanakyma.mjs'], { luoVarasto } = __m['src/kartta/varasto.mjs'];
+const varasto = luoVarasto();
+/** x, y = keskipiste TM35FIN, s = px/m (null = karttaa ei ole vielä kohdistettu), valittu = kuvion numero. Piirtoalue säilyy, vaikka näkymä vaihtuu. */
+const kartta = luoKartta({
+  canvas: Object.assign(document.createElement('canvas'), { id: 'kanvas' }), rulla: 'aina', varasto, piirra: piirraKuviot, alareuna: () => $('kpaneeli')?.offsetHeight ?? 0,
+  napautus: (p) => { kartta.valittu = kuvioPisteessa(p); piirraKartta(); },
+});
+kartta.valittu = null;
+if (!kartta.avain) kartta.tausta = 'ei'; // ilman avainta kartta toimii kuten ennen: pelkät kuviot
+const taustavalinta = luoTaustavalinta(kartta), tallennusosa = document.createElement('div');
+let valikkoAuki = false, tallennus = ''; // tallennus = karttojen tallennuksen tila tekstinä, tyhjä = ei käynnissä
 function kartanRajat(idt) {
   const p = idt.flatMap((id) => (pohja.kuviot[id]?.renkaat || []).flat());
   return p.length ? p.reduce((r, [x, y]) => [Math.min(r[0], x), Math.min(r[1], y), Math.max(r[2], x), Math.max(r[3], y)], [Infinity, Infinity, -Infinity, -Infinity]) : null;
 }
 function sovitaKartta(idt) {
   const r = kartanRajat(idt), c = $('kanvas');
-  if (!r || !c) return;
-  kartta.x = (r[0] + r[2]) / 2; kartta.y = (r[1] + r[3]) / 2;
-  kartta.s = Math.min(c.clientWidth / (r[2] - r[0] + 1), c.clientHeight / (r[3] - r[1] + 1)) * (idt.length === 1 ? 0.45 : 0.92);
+  if (r && c?.clientWidth) kartta.kohdista(r, idt.length === 1 ? 0.45 : 0.92);
 }
 function nKartta() {
-  return ['Kuviokartta', `<div id="kartta"><canvas id="kanvas"></canvas>
-    <div class="kpainikkeet"><button data-a="zoom" data-v="1.6" aria-label="Lähennä">+</button><button data-a="zoom" data-v="0.625" aria-label="Loitonna">−</button>
-    <button data-a="omaan">Minä</button><button data-a="kokotila">Kaikki</button></div><div class="kpaneeli" id="kpaneeli"></div></div>`];
+  return ['Kuviokartta', `<div id="kartta"><div class="kpainikkeet"><button data-a="zoom" data-v="1.6" aria-label="Lähennä">+</button><button data-a="zoom" data-v="0.625" aria-label="Loitonna">−</button>
+    <button data-a="omaan">Minä</button><button data-a="kokotila">Kaikki</button><button data-a="taustat" id="taustanappi">Tausta</button></div><div class="kvalikko" id="kvalikko"></div><div class="kpaneeli" id="kpaneeli"></div></div>`];
 }
 function karttaAuki() {
-  const c = $('kanvas');
-  if (kartta.valittu && vanha(kartta.valittu)?.renkaat?.length) sovitaKartta([kartta.valittu]); else if (kartta.x == null) sovitaKartta(Object.keys(pohja.kuviot));
-  const kohta = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  c.onpointerdown = (e) => { c.setPointerCapture(e.pointerId); if (!kartta.osoittimet.size) kartta.liike = 0; kartta.osoittimet.set(e.pointerId, kohta(e)); };
-  c.onpointermove = (e) => {
-    const o = kartta.osoittimet, ed = o.get(e.pointerId);
-    if (!ed) return;
-    const nyt = kohta(e);
-    if (o.size === 1) { kartta.x -= (nyt[0] - ed[0]) / kartta.s; kartta.y += (nyt[1] - ed[1]) / kartta.s; kartta.liike += Math.hypot(nyt[0] - ed[0], nyt[1] - ed[1]); }
-    else if (o.size === 2) {
-      const muu = [...o].find(([id]) => id !== e.pointerId)[1];
-      zoomaa(Math.hypot(nyt[0] - muu[0], nyt[1] - muu[1]) / Math.max(1, Math.hypot(ed[0] - muu[0], ed[1] - muu[1])), (nyt[0] + muu[0]) / 2, (nyt[1] + muu[1]) / 2);
-      kartta.x -= (nyt[0] - ed[0]) / 2 / kartta.s; kartta.y += (nyt[1] - ed[1]) / 2 / kartta.s; kartta.liike = 99;
-    }
-    o.set(e.pointerId, nyt); piirraKartta();
-  };
-  c.onpointercancel = (e) => kartta.osoittimet.delete(e.pointerId);
-  c.onpointerup = (e) => {
-    kartta.osoittimet.delete(e.pointerId);
-    if (kartta.liike > 12 || kartta.osoittimet.size) return;
-    const [px, py] = kohta(e);
-    kartta.valittu = kuvioPisteessa([kartta.x + (px - c.clientWidth / 2) / kartta.s, kartta.y - (py - c.clientHeight / 2) / kartta.s]);
-    piirraKartta();
-  };
-  c.onwheel = (e) => { e.preventDefault(); zoomaa(e.deltaY < 0 ? 1.2 : 1 / 1.2, ...kohta(e)); piirraKartta(); };
+  $('kartta').prepend(kartta.canvas); $('kvalikko').append(taustavalinta, tallennusosa); naytaValikko(valikkoAuki);
+  const rajat = kartanRajat(Object.keys(pohja.kuviot)); kartta.alue = rajat && laajenna(rajat, 100); // satelliittikuvan pilvisyys tarkistetaan tältä alueelta
+  if (kartta.valittu && vanha(kartta.valittu)?.renkaat?.length) sovitaKartta([kartta.valittu]); else if (kartta.s == null) sovitaKartta(Object.keys(pohja.kuviot));
   piirraKartta();
 }
-/** Suurennos niin, että kohta (px, py) pysyy paikallaan. */
-function zoomaa(kerroin, px, py) {
-  const c = $('kanvas'), s2 = Math.max(0.02, Math.min(20, kartta.s * kerroin));
-  const dx = px - c.clientWidth / 2, dy = py - c.clientHeight / 2;
-  kartta.x += dx / kartta.s - dx / s2; kartta.y -= dy / kartta.s - dy / s2; kartta.s = s2;
+const laajenna = ([x1, y1, x2, y2], m) => [x1 - m, y1 - m, x2 + m, y2 + m];
+function naytaValikko(auki) { valikkoAuki = auki; $('kvalikko').hidden = !auki; $('taustanappi').classList.toggle('on', auki); $('taustanappi').setAttribute('aria-expanded', auki); naytaTallennus(); }
+
+/** Karttojen tallennus puhelimeen: tila ja painikkeet taustavalikon lopussa. */
+function naytaTallennus() {
+  const t = varasto?.tiedot, alue = kartanRajat(Object.keys(pohja.kuviot)), kattaa = t && alue && t.alue[0] <= alue[0] && t.alue[1] <= alue[1] && t.alue[2] >= alue[2] && t.alue[3] >= alue[3];
+  const html = `<h3>Kartat ilman verkkoa</h3>${!varasto ? '<p class="pieni">Kartat voi tallentaa puhelimeen vain, kun työkalu on avattu verkko-osoitteesta.</p>'
+    : tallennus.endsWith('%') ? `<p>${tallennus}</p><p class="pieni">Pidä sivu auki, kunnes tallennus on valmis.</p>`
+      : `${tallennus ? `<p class="huomaa">${esc(tallennus)}</p>` : ''}<p class="pieni">${!t ? 'Ei tallennettu. Tee tämä wifissä ennen metsää.' : `Tallennettu ${t.pvm.split('-').reverse().map(Number).join('.')}, ${fi(t.tavuja / 1e6, 0)} Mt: ilmakuva${t.mml.vuodet[0] ? ` ${t.mml.vuodet[0].vuosi}` : ''}, maastokartta, taustakartta ja tilarajat.${t.puuttuu ? ` ${t.puuttuu} karttaruutua jäi puuttumaan.` : ''}${alue && !kattaa ? ' <b>Alue ei kata nykyistä suunnitelmaa.</b>' : ''}`}</p>${
+        !kartta.avain ? '<p class="pieni">Syötä ensin Maanmittauslaitoksen avain yllä.</p>' : !alue ? '<p class="pieni">Lataa ensin metsäsuunnitelma, niin työkalu tietää alueen.</p>' : nappi('tallennakartat', t ? 'Päivitä tallennetut kartat' : 'Tallenna kartat puhelimeen', {}, t ? '' : 'paa')}${t ? varmistusnappi('kartat', 'Poista tallennetut kartat') : ''}`}`;
+  if (tallennusosa.dataset.t !== html) { tallennusosa.innerHTML = html; tallennusosa.dataset.t = html; }
 }
+async function tallennaKartat() {
+  const alue = kartanRajat(Object.keys(pohja.kuviot)); if (!alue || tallennus.endsWith('%')) return;
+  const edistyy = (osuus) => { const uusi = `Tallennetaan karttoja: ${osuus} %`; if (uusi !== tallennus) { tallennus = uusi; naytaTallennus(); } };
+  edistyy(0); try { await kartta.tallennaKartat(laajenna(alue, 200), edistyy); tallennus = ''; } catch (e) { tallennus = e.message; } naytaTallennus();
+}
+kartta.kuuntele(() => { if ($('kvalikko')) naytaTallennus(); }); varasto?.valmis.then(() => { if ($('kvalikko')) naytaTallennus(); });
+
 function piirraKartta() {
-  const c = $('kanvas');
-  if (!c) return;
-  const w = c.clientWidth, h = c.clientHeight, dpr = window.devicePixelRatio || 1;
-  c.width = w * dpr; c.height = h * dpr;
-  const g = c.getContext('2d');
-  g.scale(dpr, dpr);
-  const X = (x) => w / 2 + (x - kartta.x) * kartta.s, Y = (y) => h / 2 - (y - kartta.y) * kartta.s;
+  if (!$('kanvas')) return;
+  if (kartta.s == null && gps.oma) { [kartta.x, kartta.y] = gps.oma.p; kartta.s = 1; }
   const idt = Object.keys(pohja.kuviot).filter((id) => pohja.kuviot[id].renkaat?.length);
-  if (kartta.x == null && gps.oma) { [kartta.x, kartta.y] = gps.oma.p; kartta.s = 1; }
-  const polku = (id) => { g.beginPath(); for (const r of pohja.kuviot[id].renkaat) { r.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](X(p[0]), Y(p[1]))); g.closePath(); } };
-  g.lineJoin = 'round';
-  const tyyli = getComputedStyle(document.documentElement), vari = (n) => tyyli.getPropertyValue(n).trim();
-  for (const id of idt) {
-    polku(id);
-    g.fillStyle = kuvionKoealat(id).length ? vari('--k-mitattu') : tila.kuviot[id]?.hakkuu === 'paate' ? vari('--k-hakattu') : vari('--k-tyhja');
-    g.fill('evenodd'); g.strokeStyle = vari('--k-raja'); g.lineWidth = 1.5; g.stroke();
-  }
-  if (kartta.valittu && idt.includes(kartta.valittu)) { polku(kartta.valittu); g.fillStyle = vari('--k-valittu'); g.fill('evenodd'); g.strokeStyle = vari('--k-valittu-r'); g.lineWidth = 4; g.stroke(); }
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  const teksti = (t, x, y, v) => { g.lineWidth = 4; g.strokeStyle = vari('--k-halo'); g.strokeText(t, x, y); g.fillStyle = v; g.fillText(t, x, y); };
-  g.font = '700 17px system-ui, Roboto, sans-serif';
-  for (const id of idt) {
-    const r = kartanRajat([id]);
-    if (Math.min((r[2] - r[0]), (r[3] - r[1])) * kartta.s < 30 && id !== kartta.valittu) continue; // liian pieni numerolle
-    const [x, y] = kuvionKeskus(id); teksti(id, X(x), Y(y), vari('--k-teksti'));
-  }
-  g.font = '700 14px system-ui, Roboto, sans-serif';
-  for (const k of tila.koealat) if (k.lat != null) {
-    const [x, y] = tm35(k.lat, k.lon);
-    g.beginPath(); g.arc(X(x), Y(y), 6, 0, 7); g.fillStyle = vari('--k-piste'); g.fill();
-    if (kartta.s > 0.4) teksti(k.id.split('-').pop(), X(x) + 14, Y(y), vari('--k-piste'));
-  }
-  if (kartta.valittu && kartta.s > 0.3) for (const v of vapaatPaikat(kartta.valittu)) {
-    const x = X(v.p[0]), y = Y(v.p[1]);
-    g.beginPath(); g.arc(x, y, 11, 0, 7); g.fillStyle = vari('--k-halo'); g.fill(); g.lineWidth = 2; g.strokeStyle = vari('--k-piste'); g.stroke();
-    g.fillStyle = vari('--k-piste'); g.fillText(v.nro, x, y + 0.5);
-  }
-  if (gps.oma) {
-    const x = X(gps.oma.p[0]), y = Y(gps.oma.p[1]);
-    g.beginPath(); g.arc(x, y, gps.oma.tark * kartta.s, 0, 7); g.globalAlpha = 0.2; g.fillStyle = vari('--k-oma'); g.fill(); g.globalAlpha = 1;
-    g.beginPath(); g.arc(x, y, 9, 0, 7); g.fillStyle = vari('--k-oma'); g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke();
-  }
   const oma = gps.oma ? kuvioPisteessa(gps.oma.p) : null, v = kartta.valittu ? vanha(kartta.valittu) : null;
   const paneeli = v
     ? `<b>Kuvio ${esc(kartta.valittu)}</b> · ${kuvaus(kartta.valittu)}${kuvionKoealat(kartta.valittu).length < tavoite(kartta.valittu) ? `<br>${matkaTeksti(kartta.valittu)}` : ''}<button class="iso paa" data-a="kuvio" data-id="${esc(kartta.valittu)}">Avaa kuvio ${esc(kartta.valittu)}</button>`
     : !idt.length ? 'Kuviorajoja ei ole ladattu. Lataa metsäsuunnitelman XML-tiedosto etusivulta.'
       : `${gps.oma ? (oma ? `Olet kuviolla <b>${esc(oma)}</b> (±${gps.oma.tark} m).` : `Et ole millään kuviolla (±${gps.oma.tark} m).`) : esc(gps.virhe) || 'Haetaan sijaintia…'} Valitse kuvio napauttamalla.`;
   if ($('kpaneeli').dataset.t !== paneeli) { $('kpaneeli').innerHTML = paneeli; $('kpaneeli').dataset.t = paneeli; }
+  kartta.piirra();
+}
+/** Kuviot, koealat ja oma sijainti taustan päälle. Taustakartan päällä kuvioista piirretään rajat, eikä täyttö peitä karttaa. */
+function piirraKuviot(g, k) {
+  const { X, Y } = k, tausta = k.tausta !== 'ei', tumma = k.taustat[k.tausta].tumma;
+  const idt = Object.keys(pohja.kuviot).filter((id) => pohja.kuviot[id].renkaat?.length);
+  const polku = (id) => { g.beginPath(); for (const r of pohja.kuviot[id].renkaat) { r.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](X(p[0]), Y(p[1]))); g.closePath(); } };
+  const tyyli = getComputedStyle(document.documentElement), vari = (n) => tyyli.getPropertyValue(n).trim();
+  const taytto = (v, peitto = 1) => { g.globalAlpha = tausta ? peitto : 1; g.fillStyle = v; g.fill('evenodd'); g.globalAlpha = 1; }, viiva = (v, w) => { g.strokeStyle = v; g.lineWidth = w; g.stroke(); };
+  const tekstivari = !tausta ? vari('--k-teksti') : tumma ? '#fff' : '#111', halo = !tausta ? vari('--k-halo') : tumma ? '#000' : '#fff';
+  g.lineJoin = 'round';
+  for (const id of idt) {
+    polku(id);
+    if (kuvionKoealat(id).length) taytto(vari('--k-mitattu'), 0.45); else if (tila.kuviot[id]?.hakkuu === 'paate') taytto(vari('--k-hakattu'), 0.45); else if (!tausta) taytto(vari('--k-tyhja'));
+    if (tausta) { viiva(tumma ? '#000a' : '#fffc', 4); viiva(tumma ? '#fff' : '#1b2a1f', 1.6); } else viiva(vari('--k-raja'), 1.5);
+  }
+  if (k.valittu && idt.includes(k.valittu)) { polku(k.valittu); taytto(vari('--k-valittu'), 0.35); if (tausta) viiva('#000a', 7); viiva(tausta && !tumma ? '#b45309' : vari('--k-valittu-r'), 4); }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const teksti = (t, x, y, v) => { g.lineWidth = 4; g.strokeStyle = halo; g.strokeText(t, x, y); g.fillStyle = v; g.fillText(t, x, y); };
+  g.font = '700 17px system-ui, Roboto, sans-serif';
+  for (const id of idt) {
+    const r = kartanRajat([id]);
+    if (Math.min((r[2] - r[0]), (r[3] - r[1])) * k.s < 30 && id !== k.valittu) continue; // liian pieni numerolle
+    const [x, y] = kuvionKeskus(id); teksti(id, X(x), Y(y), tekstivari);
+  }
+  g.font = '700 14px system-ui, Roboto, sans-serif';
+  for (const a of tila.koealat) if (a.lat != null) {
+    const [x, y] = tm35(a.lat, a.lon);
+    g.beginPath(); g.arc(X(x), Y(y), 6, 0, 7); g.fillStyle = vari('--k-piste'); g.fill(); if (tausta) viiva('#fff', 1.5);
+    if (k.s > 0.4) teksti(a.id.split('-').pop(), X(x) + 14, Y(y), vari('--k-piste'));
+  }
+  if (k.valittu && k.s > 0.3) for (const v of vapaatPaikat(k.valittu)) {
+    const x = X(v.p[0]), y = Y(v.p[1]);
+    g.beginPath(); g.arc(x, y, 11, 0, 7); g.fillStyle = vari('--k-halo'); g.fill(); viiva(vari('--k-piste'), 2);
+    g.fillStyle = vari('--k-piste'); g.fillText(v.nro, x, y + 0.5);
+  }
+  if (gps.oma) {
+    const x = X(gps.oma.p[0]), y = Y(gps.oma.p[1]);
+    g.beginPath(); g.arc(x, y, gps.oma.tark * k.s, 0, 7); g.globalAlpha = 0.2; g.fillStyle = vari('--k-oma'); g.fill(); g.globalAlpha = 1;
+    g.beginPath(); g.arc(x, y, 9, 0, 7); g.fillStyle = vari('--k-oma'); g.fill(); viiva('#fff', 3);
+  }
 }
 /** Numeron paikka: kuvion sisällä oleva kohta, joka on kauimpana rajasta (karkea ruudukko, tulos muistiin). */
 const keskukset = new Map();
@@ -747,7 +1621,8 @@ function nKoti() {
     <div id="luettelo">${luetteloHtml()}</div>
     <h2>Muut</h2>
     <div class="rivi">${nappi('nakyma', 'Mittausohje', { n: 'ohje' })}${nappi('nakyma', 'Asetukset', { n: 'asetukset' })}</div>
-    ${nappi('nakyma', 'Paperilomake ja lustoasteikko', { n: 'paperi' }, 'iso')}`];
+    ${nappi('nakyma', 'Paperilomake ja lustoasteikko', { n: 'paperi' }, 'iso')}
+    <p class="pieni">Hakkeri Maasto ${VERSIO}, koottu ${KOONTI}.</p>`];
 }
 function nAsetukset() {
   const n = Object.keys(pohja.kuviot).length;
@@ -1148,7 +2023,9 @@ document.addEventListener('click', (e) => {
     case 'takaisin': takaisin(); break;
     case 'nakyma': nayta({ nimi: d.n }); break;
     case 'kartta': { const id = k ? k.kuvio : nakyma.nimi === 'kuvio' ? nakyma.id : null; const mista = nakyma.nimi === 'valmis' ? null : nakyma; kartta.valittu = nakyma.nimi === 'valmis' ? null : id; nayta({ nimi: 'kartta', mista }); break; }
-    case 'zoom': zoomaa(Number(d.v), $('kanvas').clientWidth / 2, $('kanvas').clientHeight / 2); piirraKartta(); break;
+    case 'zoom': if (kartta.s) kartta.suurenna(Number(d.v)); break;
+    case 'taustat': naytaValikko(!valikkoAuki); break;
+    case 'tallennakartat': tallennaKartat(); break;
     case 'omaan': gpsKaynnista(); if (gps.oma) { [kartta.x, kartta.y] = gps.oma.p; kartta.s = Math.max(kartta.s, 1); } kartta.valittu = null; piirraKartta(); break;
     case 'kokotila': kartta.valittu = null; sovitaKartta(Object.keys(pohja.kuviot)); piirraKartta(); break;
     case 'kuvio': suodatin = ''; nayta({ nimi: 'kuvio', id: d.id }); break;
@@ -1185,6 +2062,7 @@ document.addEventListener('click', (e) => {
       const i = d.avain.indexOf(':'), mika = i < 0 ? d.avain : d.avain.slice(0, i), arvo = d.avain.slice(i + 1);
       if (mika === 'koeala') { const id = koeala(arvo).kuvio; tila.koealat = tila.koealat.filter((x) => x.id !== arvo); tallenna(); nayta({ nimi: 'kuvio', id }); }
       else if (mika === 'puu') { k.puut.splice(Number(arvo), 1); tallenna(); nayta(); }
+      else if (mika === 'kartat') varasto.tyhjenna().then(() => { tallennus = ''; nayta(); });
       else if (mika === 'kaikki') { tila = { ...tyhjaTila(), asetukset: tila.asetukset }; tallenna(); nayta({ nimi: 'koti' }); }
       break;
     }
@@ -1249,7 +2127,6 @@ document.addEventListener('keydown', (e) => {
 // Puhelimen oma takaisin-painike palaa työkalun edelliseen näkymään eikä sulje sivua.
 window.addEventListener('popstate', () => { if (nakyma.nimi !== 'koti') { history.pushState(1, ''); takaisin(); } });
 document.addEventListener('click', () => { if (history.state !== 1) history.pushState(1, ''); }, { once: true });
-window.addEventListener('resize', () => { if (nakyma.nimi === 'kartta') piirraKartta(); });
 
 /** XML voi olla vanhassa ISO-8859-1-merkistössä: merkistö luetaan tiedoston alusta. */
 async function lueTeksti(f) {
@@ -1276,7 +2153,7 @@ $('tiedosto').addEventListener('change', async (e) => {
         if (m) { viestit.push(`Ladattu ${m.uusia} koealaa.${m.ohitettu ? ` ${m.ohitettu} oli jo puhelimessa, niitä ei muutettu.` : ''}`); continue; }
         const onXml = alku.startsWith('<'), p = onXml ? luePohjaXml(teksti) : luePohjaCsv(teksti), n = Object.keys(p.kuviot).length;
         if (!n) throw new Error('tiedostosta ei löytynyt kuvioita');
-        pohja = onXml ? p : { kuviot: { ...pohja.kuviot, ...p.kuviot } }; keskukset.clear(); paikatMuistissa.clear(); kartta.x = null; tallennaPohja();
+        pohja = onXml ? p : { kuviot: { ...pohja.kuviot, ...p.kuviot } }; keskukset.clear(); paikatMuistissa.clear(); kartta.s = null; tallennaPohja();
         const taydennetty = onXml ? taydennaHuomautuksista() : 0;
         const rajat = Object.values(p.kuviot).filter((k) => k.renkaat?.length).length;
         viestit.push(`Ladattu ${n} kuviota${rajat ? ` ja ${rajat} kuviorajaa kartalle` : ', ei karttaa'}.${taydennetty ? ` Harvennus tai syntytapa ${taydennetty} kuviolle.` : ''}`);
