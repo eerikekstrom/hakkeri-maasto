@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#191c1f">
+<title>Hakkeri Maasto</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<style>
+  /* TEEMA-ALKU: yhteinen ulkoasu, lähde src/teema/teema.css. Älä muokkaa tässä, vaan aja node src/teema/vie.mjs */
+  :root { color-scheme: dark; --tausta: #111315; --pinta: #191c1f; --pinta2: #22262a; --teksti: #eceef0; --himmea: #959ba3; --reuna: #2e3338; --reuna2: #4a525b;
+    --korostus: #4fc387; --korostus-t: #06140c; --vyo: #22262a; --virhe: #ff8a80; --varo: #f0b54a; --varo-t: #2a1c00; --kulma: 8px;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+    --p1: #84b9f3; --p2: #338ced; --p3: #1b64be; --ruutu: #2a2f34; --akseli: #4d545c; }
+  :root[data-teema="vaalea"] { color-scheme: light; --tausta: #f4f5f6; --pinta: #fff; --pinta2: #eef1f3; --teksti: #15181b; --himmea: #59616a; --reuna: #d5dade; --reuna2: #7c858f;
+    --korostus: #1c7a4c; --korostus-t: #fff; --vyo: #eaf2ed; --virhe: #b3261e; --varo: #8a5a00; --varo-t: #fff;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+    --p1: #1757ac; --p2: #519ced; --p3: #84b9f3; --ruutu: #e6e9ec; --akseli: #b4bac1; }
+  #teemanappi { white-space: nowrap; }
+  /* TEEMA-LOPPU */
+  :root { --sade: var(--kulma); --k-tyhja: #2a2f34; --k-mitattu: #2c6a4a; --k-hakattu: #3d4249; --k-raja: #8a939d; --k-teksti: #ffffff; --k-halo: #111315; --k-valittu: #f0b54a80; --k-valittu-r: #f0b54a; --k-piste: #ff7b72; --k-oma: #58a6ff; --paino: #f0b54a; }
+  :root[data-teema="vaalea"] { --k-tyhja: #ffffff; --k-mitattu: #8fcf9f; --k-hakattu: #d4d4d4; --k-raja: #4b5a50; --k-teksti: #000000; --k-halo: #ffffff; --k-valittu: #fde04799; --k-valittu-r: #000000; --k-piste: #b91c1c; --k-oma: #2563eb; --paino: #fde68a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { font-size: 19px; }
+  body { margin: 0; font-family: system-ui, Roboto, Arial, sans-serif; background: var(--tausta); color: var(--teksti); line-height: 1.35; font-variant-numeric: tabular-nums; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--pinta); color: var(--teksti); border-bottom: 1px solid var(--reuna); display: flex; align-items: center; gap: .5rem; padding: .35rem .6rem; height: 3.4rem; }
+  header h1 { font-size: 1.2rem; font-weight: 650; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header button { background: var(--pinta2); color: var(--teksti); border: 0; min-height: 2.6rem; padding: .3rem .8rem; border-radius: var(--kulma); }
+  header #teemanappi { font-size: 0; width: 2.8rem; padding: 0; } header #teemanappi::first-letter { font-size: 1.35rem; }
+  #takaisin { font-size: 1.9rem; line-height: 1; padding: 0 0 .25rem; width: 2.8rem; }
+  main { padding: .8rem .7rem 6rem; max-width: 40rem; margin: 0 auto; }
+  h2 { font-size: 1.1rem; font-weight: 700; margin: 1.5rem .2rem .5rem; display: flex; align-items: center; gap: .5rem; }
+  .nro { display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--korostus); color: var(--korostus-t); font-size: .95rem; flex: none; }
+  p { margin: .4rem 0; }
+  button, select, input, textarea { font: inherit; color: var(--teksti); background: var(--pinta2); border: 2px solid var(--reuna2); border-radius: var(--kulma); }
+  input, textarea, select { background: var(--tausta); }
+  button { font-weight: 650; min-height: 3.2rem; padding: .4rem .7rem; touch-action: manipulation; }
+  button:active { background: var(--paino) !important; color: #000 !important; }
+  button.iso { display: block; width: 100%; margin: .6rem 0; font-size: 1.1rem; min-height: 3.6rem; border-radius: var(--sade); }
+  button.paa { background: var(--korostus); color: var(--korostus-t); border-color: var(--korostus); }
+  button.vaara { border-color: transparent; background: none; color: var(--virhe); }
+  button.vaara.varma { background: var(--virhe); color: var(--tausta); }
+  button.on { background: var(--korostus); color: var(--korostus-t); border-color: var(--korostus); }
+  .rivi { display: flex; gap: .5rem; margin: .4rem 0; }
+  .rivi > * { flex: 1 1 0; min-width: 0; }
+  .rivi > button { padding: .4rem .2rem; }
+  /* Vaihtokytkin: yksi valinta vierekkäisistä */
+  .kytkin { display: flex; margin: .4rem 0 .7rem; border: 2px solid var(--reuna2); border-radius: var(--kulma); overflow: hidden; background: var(--pinta2); }
+  .kytkin button { flex: 1 1 0; min-width: 0; border: 0; border-radius: 0; padding: .4rem .2rem; }
+  .kytkin button + button { border-left: 2px solid var(--reuna2); }
+  .kaksi { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .kortti { background: var(--pinta); border: 1px solid var(--reuna); border-radius: var(--sade); padding: .7rem; margin: .6rem 0; display: block; width: 100%; text-align: left; font-weight: 400; }
+  .kortti > :first-child { margin-top: 0; }
+  button.kuviokortti { display: grid; grid-template-columns: 3.4rem 1fr auto; align-items: center; gap: .7rem; padding: .55rem .7rem; margin: .45rem 0; }
+  .tunnus { display: grid; place-items: center; min-height: 3rem; border-radius: 6px; background: var(--vyo); color: var(--korostus); font-size: 1.35rem; font-weight: 750; overflow: hidden; }
+  .aloitettu .tunnus { background: var(--korostus); color: var(--korostus-t); }
+  .merkki { background: var(--vyo); color: var(--korostus); border-radius: 6px; padding: .15rem .6rem; font-size: .85rem; font-weight: 700; white-space: nowrap; }
+  .merkki.kesken { background: var(--varo); color: var(--varo-t); }
+  .laskuri { display: grid; grid-template-columns: 3.3rem 1fr 3.3rem 3.9rem; gap: .4rem; align-items: center; padding: .55rem 0 .7rem; }
+  .laskuri + .laskuri { border-top: 1px solid var(--reuna); }
+  .laskuri .nimi { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; }
+  .laskuri button { font-size: 1.35rem; padding: 0; min-height: 3.6rem; }
+  .laskuri button.plus { font-size: 1.6rem; background: var(--korostus); border-color: var(--korostus); color: var(--korostus-t); }
+  .laskuri input { font-size: 1.8rem; font-weight: 750; text-align: center; padding: .2rem 0; min-height: 3.6rem; }
+  .vanha { display: block; font-size: .85rem; font-weight: 400; color: var(--himmea); }
+  .summa { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.3rem; font-weight: 750; margin: .3rem -.7rem -.7rem; padding: .6rem .7rem; background: var(--vyo); border-radius: 0 0 var(--sade) var(--sade); }
+  label { display: block; font-weight: 650; margin: .5rem 0 .2rem; }
+  input, textarea, select { width: 100%; padding: .5rem .6rem; }
+  input { font-size: 1.6rem; font-weight: 700; min-height: 3.5rem; }
+  select { font-weight: 650; font-size: 1.05rem; min-height: 3rem; }
+  input:focus, textarea:focus, select:focus { outline: 3px solid var(--k-oma); outline-offset: 1px; }
+  textarea { min-height: 3.6rem; display: block; }
+  ::placeholder { color: var(--himmea); opacity: .7; }
+  .puuotsikko { display: flex; align-items: center; gap: .7rem; }
+  .puuotsikko b { white-space: nowrap; font-size: 1.1rem; }
+  .apu { font-weight: 700; color: var(--korostus); }
+  .huomaa { color: var(--virhe); font-weight: 700; font-size: .95rem; margin-top: .3rem; }
+  .huomaa:empty { display: none; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border-top: 1px solid var(--reuna); padding: .4rem .3rem; text-align: right; }
+  tr:first-child > * { border-top: 0; }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  th { font-size: .85rem; font-weight: 650; color: var(--himmea); }
+  .yht > * { font-weight: 750; color: var(--teksti); font-size: 1rem; }
+  .ohje, .varoitus, .ok { padding: .6rem .8rem; margin: .6rem 0; border-radius: var(--kulma); }
+  .jakso { margin-top: .9rem; }
+  .ohje { background: color-mix(in srgb, var(--varo) 16%, var(--pinta)); border-left: 5px solid var(--varo); }
+  .varoitus { background: color-mix(in srgb, var(--virhe) 18%, var(--pinta)); border-left: 5px solid var(--virhe); font-weight: 650; }
+  .ok { background: color-mix(in srgb, var(--korostus) 18%, var(--pinta)); border-left: 5px solid var(--korostus); }
+  .ohje:empty { display: none; }
+  .pieni { font-size: .88rem; color: var(--himmea); }
+  details { background: var(--pinta); border: 1px solid var(--reuna); border-radius: var(--sade); padding: .2rem .7rem .4rem; margin: .8rem 0; }
+  summary { font-weight: 700; min-height: 2.8rem; display: flex; align-items: center; justify-content: space-between; }
+  summary::after { content: '⌄'; font-size: 1.4rem; line-height: 1; }
+  details[open] > summary::after { transform: rotate(180deg); }
+  .ala { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; background: color-mix(in srgb, var(--pinta) 95%, transparent); border-top: 1px solid var(--reuna); padding: .5rem .7rem; }
+  .ala button { display: block; width: 100%; max-width: 38.6rem; margin: 0 auto; min-height: 3.5rem; font-size: 1.15rem; border-radius: var(--sade); }
+  #kartta { position: fixed; top: 3.4rem; left: 0; right: 0; bottom: 0; background: var(--tausta); }
+  #kartta canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  .kpainikkeet { position: absolute; left: .6rem; right: .6rem; top: .6rem; display: flex; gap: .5rem; }
+  .kpainikkeet button { flex: 1; border: 1px solid var(--reuna2); box-shadow: 0 1px 5px #0005; }
+  .kpaneeli { position: absolute; left: 0; right: 0; bottom: 0; background: var(--pinta); border-top: 1px solid var(--reuna); border-radius: var(--kulma) var(--kulma) 0 0; box-shadow: 0 -2px 10px #0003; padding: .8rem; }
+  .kpaneeli button { margin: .6rem 0 0; }
+  #logo { flex: none; width: 38px; height: 38px; } header:has(#logo:not([style*=none])) #otsikko { font-size: 1.05rem; line-height: 1.15; } #otsikko small { display: block; font-size: .75rem; font-weight: 600; color: var(--himmea); }
+  /* Paperilomake: mitat millimetreinä, jotta asteikko tulostuu todellisessa koossa */
+  @page { size: A4 portrait; margin: 0; }
+  #paperi { display: none; }
+  @media print {
+    body.paperille { background: #fff; } body.paperille > header, body.paperille > main { display: none !important; }
+    body.paperille #paperi { display: block; color: #000; background: #fff; font: 9pt/1.3 Arial, Roboto, sans-serif; }
+    .arkki { width: 210mm; height: 296.5mm; padding: 8mm 10mm 6mm; overflow: hidden; break-after: page; } .arkki:last-child { break-after: auto; }
+    .lohko { height: 140mm; overflow: hidden; } .lohko + .lohko { border-top: .2mm dashed #888; padding-top: 3mm; }
+    #paperi h1 { font-size: 16pt; margin: 0 0 3mm; } #paperi h2 { font-size: 12pt; margin: 0 0 1.5mm; display: block; } #paperi h2 small { font-size: 9pt; font-weight: 400; margin-left: 3mm; }
+    #paperi p { margin: 1.2mm 0; } #paperi ol { margin: 1mm 0 3mm; padding-left: 5mm; } #paperi li { margin: .8mm 0; }
+    #paperi .vieri { display: flex; gap: 4mm; align-items: flex-start; } #paperi svg { display: block; flex: none; max-width: none; }
+    #paperi table { border-collapse: collapse; width: 100%; } #paperi th, #paperi td { border: .2mm solid #000; padding: .6mm 1mm; text-align: left; font-size: 8.5pt; color: #000; font-weight: 400; } #paperi th { font-size: 8pt; font-weight: 700; }
+    #paperi .tiivis td, #paperi .tiivis th { padding: .1mm 1mm; font-size: 7.5pt; }
+    #paperi .puut td, #paperi .ppa td { height: 7.4mm; } #paperi .puut { width: 88mm; } #paperi .puut :is(th, td):first-child { width: 9mm; } #paperi .puut :is(th, td):last-child { width: 24mm; }
+    #paperi .ppa { width: 98mm; } #paperi .ppa :is(th, td):first-child { width: 25mm; } #paperi .ppa :is(th, td):last-child { width: 14mm; }
+    .huomrivi { white-space: nowrap; overflow: hidden; }
+    .kaira { display: flex; align-items: flex-end; margin-top: 7mm; } .kairatieto { width: 40mm; flex: none; font-size: 8pt; line-height: 1.55; } .asteikko { font-family: Arial, sans-serif; overflow: visible; }
+    .ruutu { display: inline-block; width: 3mm; height: 3mm; border: .25mm solid #000; vertical-align: -.4mm; } .ruutu.on { background: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<header><button id="takaisin" aria-label="Takaisin" data-a="takaisin">‹</button><svg class="logo" id="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#161a1b"/><path d="M12 20 28 34 12 48" fill="none" stroke="#c5f233" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M50 12 39 56" stroke="#f4f5ef" stroke-width="4.6" stroke-linecap="round"/><path d="M45.6 13.6 52 15.2Q56.8 16.2 61 12 60.8 25 55.5 35.5 53.3 28.7 48.7 27.4L42.7 25.8Z" fill="#c5f233"/></svg><h1 id="otsikko"></h1><button id="teemanappi"></button><button id="karttanappi" data-a="kartta">Kartta</button></header>
+<p id="ilmoitus" hidden style="margin:12px 16px 0"></p>
+<main id="sisalto"></main>
+<div id="paperi"></div>
+<input type="file" id="tiedosto" accept=".xml,.csv,.txt,.json,text/xml,application/xml,text/csv,text/plain,application/json" multiple hidden>
+
+<script>
+/* TEEMA-ALKU: teeman valinta, lähde src/teema/teema.js. Tumma on oletus, valinta muistetaan selaimessa. */
+const TEEMA_AVAIN = 'metsa-teema';
+function teema() { return document.documentElement.dataset.teema === 'vaalea' ? 'vaalea' : 'tumma'; }
+function asetaTeema(t, muista = true) {
+  if (t === 'vaalea') document.documentElement.dataset.teema = 'vaalea'; else delete document.documentElement.dataset.teema;
+  if (muista) { try { localStorage.setItem(TEEMA_AVAIN, t); } catch (e) { /* ei haittaa */ } }
+  const n = document.getElementById('teemanappi');
+  if (n) { n.textContent = t === 'vaalea' ? '☾ Tumma' : '☀ Vaalea'; n.setAttribute('aria-label', t === 'vaalea' ? 'Vaihda tummaan teemaan' : 'Vaihda vaaleaan teemaan'); }
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'vaalea' ? '#ffffff' : '#191c1f';
+  document.dispatchEvent(new Event('teema'));
+}
+try { asetaTeema(localStorage.getItem(TEEMA_AVAIN) === 'vaalea' ? 'vaalea' : 'tumma', false); } catch (e) { asetaTeema('tumma', false); }
+document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#teemanappi')) asetaTeema(teema() === 'vaalea' ? 'tumma' : 'vaalea'); });
+// Tuloste ja PDF aina vaalealla pohjalla
+let teemaEnnenTulostusta = null;
+window.addEventListener('beforeprint', () => { teemaEnnenTulostusta = teema(); asetaTeema('vaalea', false); });
+window.addEventListener('afterprint', () => { if (teemaEnnenTulostusta) asetaTeema(teemaEnnenTulostusta, false); teemaEnnenTulostusta = null; });
+/* TEEMA-LOPPU */
+</script>
+<script>
+'use strict';
+/* Maastotyökalu: maastokäynnin mittausten kirjaus puhelimella ilman verkkoa. Ei analyysia.
+   Tiedot tallentuvat selaimen muistiin (localStorage) jokaisen muutoksen jälkeen.
+   Vienti: yksi maastokaynti-tiedosto, jossa taulut koealat, havainnot ja kuviot_maasto ovat peräkkäin
+   (CSV: UTF-8, puolipiste, desimaalipilkku). Sama tiedosto luetaan Hakkeri Suunnitelmaan ja takaisin puhelimeen. */
+
+const VERSIO = '1.0', KOONTI = '28.12.2026 klo 20.16'; // KOONTI: kokoaja lisää päivän ja kellonajan
+/** Tiedostoon liitetty erillinen aineisto (rakenna-oma.mjs): {tunnus, ilmoitus, kuviot, koealat}. Oma tunnus pitää sen erossa saman laitteen oikeista mittauksista. */
+const AINEISTO = JSON.parse(document.getElementById('pohja-aineisto')?.textContent ?? 'null');
+const LIITE = AINEISTO ? `_${AINEISTO.tunnus}` : '';
+const AVAIN = `maastotyokalu_v2${LIITE}`, AVAIN_POHJA = `maastotyokalu_v2_pohja${LIITE}`, AVAIN_V1 = `maastolomake_v1${LIITE}`, AVAIN_LISTA = `maastotyokalu_v2_lista${LIITE}`;
+const LAJIT = { 1: 'Mänty', 2: 'Kuusi', 3: 'Rauduskoivu', 4: 'Hieskoivu', 5: 'Leppä tai muu' }; // 1–4 metsäsuunnitelman koodeja, 5 = kaikki muut
+const LUKUSARAKE = { 1: 'luku_manty', 2: 'luku_kuusi', 3: 'luku_rauduskoivu', 4: 'luku_hieskoivu', 5: 'luku_muu' };
+const KASVUPAIKAT = { 1: 'Lehto', 2: 'Lehtomainen (OMT)', 3: 'Tuore (MT)', 4: 'Kuivahko (VT)', 5: 'Kuiva (CT)', 6: 'Karukko (ClT)', 7: 'Kalliomaa', 8: 'Lakimetsä' };
+const KEHITYSLUOKAT = { A0: 'aukea', S0: 'siemenpuusto', T1: 'pieni taimikko', T2: 'varttunut taimikko', Y1: 'ylispuustoinen taimikko', '02': 'nuori kasvatusmetsä', '03': 'varttunut kasvatusmetsä', '04': 'uudistuskypsä', '05': 'suojuspuusto', ER: 'eri-ikäinen' };
+const SYNTYTAVAT = ['istutettu', 'kylvetty', 'luontainen'];
+const KYSY_SYNTYTAPA = [1, 2, 3];       // hieskoivu ja leppä ovat aina luontaisia (omistaja 26.12.2026), niitä ei kysytä
+const VIAT = ['laho', 'lenko', 'haara', 'kuollut'];
+const PUITA_VAH = 2, PUITA_ENINT = 5;   // tavoite koealaa kohden (omistaja 26.12.2026): läpimitta 2–5, pituus 2–5, kairaus 0–5
+const LUSTOJA = 5;                       // harventamaton kuvio: 5 uloimman luston yhteisleveys (sadekasvu5_mm)
+const LUSTOJA_ENNEN = 5;                 // harvennusta edeltävät lustot, oletus (omistaja 28.12.2026: määrä ja yhteisleveys erikseen ennen ja jälkeen)
+const LUSTOJA_ENINT = 10;               // harvennetulla kuviolla harvennuksen jälkeiset lustot, enintään 10 (sama sääntö kuin kalibroinnissa)
+const GPS_AIKA = 90000;                  // sijaintia tarkennetaan näin kauan koealan aloituksesta, ms
+
+/* ---------- Tila ja tallennus ---------- */
+const tyhjaTila = () => ({ v: 2, asetukset: { ymparys: false }, kuviot: {}, koealat: [] });
+const tyhjaPohja = () => ({ kuviot: {} });
+let tila = tyhjaTila(), pohja = tyhjaPohja();
+let lista = [];                // mittauslista: [{ id, koealoja, kairauksia }] mittausjärjestyksessä, liitetään tiedostoon (rakenna-oma.mjs)
+let tallennusToimii = true;
+let avattuTiedostosta = location.protocol === 'content:'; // Android avasi tiedoston tiedostosovelluksesta: ei sijaintia, eikä tallennuksen säilymisestä ole takeita
+let nakyma = { nimi: 'koti' };
+let varmistus = null;          // kaksivaiheisen painalluksen avain
+let suodatin = '';
+const auki = new Set();        // avatut osiot: 'kair:3', 'vika:3', 'kasvupaikka', 'lajit'
+
+function tallenna() {
+  try { localStorage.setItem(AVAIN, JSON.stringify(tila)); tallennusToimii = true; } catch (e) { tallennusToimii = false; }
+}
+function tallennaPohja() {
+  try { localStorage.setItem(AVAIN_POHJA, JSON.stringify(pohja)); } catch (e) { tallennusToimii = false; }
+}
+/** Vanhan maastolomakkeen (1.0) tiedot nykyiseen muotoon. Uudet tiedot palautetaan sellaisinaan. */
+function paivitaMuoto(t) {
+  if (t.v === 2) return Object.assign(tyhjaTila(), t);
+  const uusi = tyhjaTila();
+  for (const id in t.kuviot || {}) {
+    const k = t.kuviot[id];
+    uusi.kuviot[id] = { synty: k.synty || {}, harvennus: String(k.harvennusvuosi ?? ''), hakkuu: k.harv2023 ? 'harvennus' : '', huom: k.huom || '' };
+  }
+  uusi.koealat = (t.koealat || []).map((k) => ({ ...k, valmis: true, puut: k.puut.map((p) => ({ nro: p.nro, laji: p.laji, ymparys: p.ymp != null,
+    mitta: fi(p.ymp ?? p.d), h: fi(p.h), kair: fi(p.s5 ?? p.s10), lustoja: p.s5 == null && p.s10 != null ? 10 : 5, ika: p.ika ?? null, vika: p.vika || [] })) }));
+  return uusi;
+}
+function lataa() {
+  try {
+    const s = localStorage.getItem(AVAIN), v1 = localStorage.getItem(AVAIN_V1), p = localStorage.getItem(AVAIN_POHJA);
+    if (s) tila = paivitaMuoto(JSON.parse(s)); else if (v1) tila = paivitaMuoto(JSON.parse(v1));
+    else if (AINEISTO) tila = paivitaMuoto({ v: 2, kuviot: AINEISTO.kuviot, koealat: AINEISTO.koealat });
+    if (p) pohja = JSON.parse(p);
+    lista = JSON.parse(localStorage.getItem(AVAIN_LISTA) ?? '[]');
+    localStorage.setItem(AVAIN + '_testi', '1'); localStorage.removeItem(AVAIN + '_testi');
+  } catch (e) { tallennusToimii = false; }
+  // Tiedostoon valmiiksi liitetty metsäsuunnitelma (rakenna-oma.mjs)
+  if (!Object.keys(pohja.kuviot).length && $('pohja-xml')) {
+    pohja = luePohjaXml($('pohja-xml').textContent);
+    tallennaPohja(); taydennaHuomautuksista();
+  }
+  if ($('pohja-lisat')) {
+    const l = JSON.parse($('pohja-lisat').textContent);
+    for (const id in l) if (!tila.kuviot[id]) Object.assign(kuvioTiedot(id), l[id]);
+  }
+  if (!lista.length && $('pohja-lista')) lista = JSON.parse($('pohja-lista').textContent);
+  if (AINEISTO?.ilmoitus) { $('ilmoitus').textContent = AINEISTO.ilmoitus; $('ilmoitus').className = 'varoitus'; $('ilmoitus').hidden = false; }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+}
+
+/* ---------- Apufunktiot ---------- */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/** Tekstistä luku: hyväksyy pilkun ja pisteen. Tyhjä tai virheellinen = null. */
+function luku(s) {
+  const t = String(s ?? '').trim().replace(',', '.');
+  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+}
+/** Luku näytölle: desimaalipilkku, turhat nollat pois. */
+const fi = (x, des) => (x == null || x === '' || Number.isNaN(Number(x)) ? '' : String(des == null ? x : pyorista(Number(x), des)).replace('.', ','));
+const pyorista = (x, des) => Math.round(x * 10 ** des) / 10 ** des;
+const pvmFi = (s) => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s || ''); return m ? `${Number(m[3])}.${Number(m[2])}.${m[1]}` : (s || ''); };
+function aikaleima(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0'), o = -d.getTimezoneOffset();
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}` +
+    `${o >= 0 ? '+' : '-'}${p(Math.floor(Math.abs(o) / 60))}:${p(Math.abs(o) % 60)}`;
+}
+const kuvioTiedot = (id) => (tila.kuviot[id] ??= { synty: {}, harvennus: '', hakkuu: '', huom: '' });
+const kuvionKoealat = (id) => tila.koealat.filter((k) => String(k.kuvio) === String(id));
+const koeala = (id) => tila.koealat.find((k) => k.id === id);
+const vanha = (id) => pohja.kuviot[id] || null;
+const kuvioIdt = () => [...new Set([...Object.keys(pohja.kuviot), ...Object.keys(tila.kuviot), ...tila.koealat.map((k) => String(k.kuvio))])]
+  .sort((a, b) => a.localeCompare(b, 'fi', { numeric: true }));
+/** Relaskoopilla luetut puut yhteensä ja pohjapinta-ala m²/ha. */
+const luettu = (k) => Object.keys(LAJIT).reduce((s, l) => s + (luku(k.luku[l]) || 0), 0);
+const ppa = (k) => pyorista(luettu(k) * k.kerroin, 1);
+/** Onko koealalle kirjattu yhtään relaskooppilukemaa. Kirjattu 0 on lukema: koealalla ei ole puita. */
+const onLukemia = (k) => Object.keys(LAJIT).some((l) => luku(k.luku[l]) != null);
+/** Puun rinnankorkeusläpimitta cm. Ympärysmitasta d = ympärys / pii. */
+function lapimitta(p) { const m = luku(p.mitta); return m == null ? null : (p.ymparys ? pyorista(m / Math.PI, 1) : m); }
+const onTyhja = (p) => !p.mitta && !p.h && !p.kair && !p.ekair && !p.kairv && !p.ekairv && !(p.vika || []).length;
+const oikeatPuut = (k) => k.puut.filter((p) => !onTyhja(p));
+
+/* ---------- Mittauslista, tavoitteet ja tarkkuus ---------- */
+const KOEALOJA_HA = 3, KOEALOJA_VAH = 3;  // oletus 3 koealaa hehtaarille (omistaja 27.12.2026), pienimmilläkin vähintään 3
+const listalla = (id) => lista.find((x) => String(x.id) === String(id)) || null;
+/** Tavoiteltu koealojen määrä. Listan luku voittaa, muuten 3 hehtaarille. Ilman pinta-alaa null. */
+function tavoite(id) {
+  const l = listalla(id), ala = vanha(id)?.ala;
+  return l?.koealoja || (ala ? Math.max(KOEALOJA_VAH, Math.round(KOEALOJA_HA * ala)) : null);
+}
+const listaValmis = (id) => tila.kuviot[id]?.hakkuu === 'paate' || kuvionKoealat(id).length >= tavoite(id);
+/** Kuvion valmiit koealat, joilla on lukemia. */
+const mitatutKoealat = (id) => kuvionKoealat(id).filter((k) => k.valmis && onLukemia(k));
+/** Onko kuvio mitattu: tavoitemäärä koealoja on valmiina tai mittaaja on merkinnyt mittauksen riittäväksi. Vasta silloin ennakkoarvio näytetään, jotta se ei ohjaa mittausta (omistaja 28.12.2026). */
+const kuvioMitattu = (id) => { const n = mitatutKoealat(id).length; return n > 0 && (tila.kuviot[id]?.riittaa || n >= (tavoite(id) || 1)); };
+/** Mitattu kuvio puulajeittain: {laji: {g, d, h}}. d on koepuiden mediaani, koska relaskooppi poimii puut pohjapinta-alan suhteessa. h on koepuiden keskiarvo. Lopulliset luvut laskee metsäsuunnitelmatyökalu. */
+function mitattuPuusto(id) {
+  const ka = mitatutKoealat(id), tulos = {};
+  for (const l of Object.keys(LAJIT)) {
+    const g = ka.reduce((s, k) => s + (luku(k.luku[l]) || 0) * k.kerroin, 0) / ka.length, puut = ka.flatMap(oikeatPuut).filter((p) => p.laji == l);
+    const d = puut.map(lapimitta).filter((x) => x != null).sort((a, b) => a - b), h = puut.map((p) => luku(p.h)).filter((x) => x != null), n = d.length;
+    if (g || n) tulos[l] = { g, d: n ? (d[Math.floor((n - 1) / 2)] + d[Math.ceil((n - 1) / 2)]) / 2 : null, h: h.length ? h.reduce((s, x) => s + x, 0) / h.length : null };
+  }
+  return tulos;
+}
+/** Keskiarvo ja sen suhteellinen keskivirhe (%) koealojen välisestä vaihtelusta. Alle kolmella luvulla null. */
+function tarkkuus(x) {
+  const n = x.length, ka = x.reduce((s, v) => s + v, 0) / n;
+  if (n < 3 || !ka) return null;
+  return { n, ka, kv: 100 * Math.sqrt(x.reduce((s, v) => s + (v - ka) ** 2, 0) / (n - 1) / n) / ka };
+}
+/** Vuosilustojen keskileveys koealoittain (mm/v): saman koealan puut eivät ole toisistaan riippumattomia. */
+const kasvutKoealoittain = (id) => kuvionKoealat(id).map((k) => oikeatPuut(k).map((p) => (luku(p.kair) && p.lustoja ? luku(p.kair) / p.lustoja : null)).filter(Boolean))
+  .filter((x) => x.length).map((x) => x.reduce((s, v) => s + v, 0) / x.length);
+/** Keskimääräinen luston leveys ennen ja jälkeen puista, joista on mitattu molemmat jaksot. */
+function ennenJaJalkeen(id) {
+  const l = kuvionKoealat(id).flatMap((k) => oikeatPuut(k)).map((p) => [luku(p.ekair) / (p.elustoja ?? LUSTOJA_ENNEN), luku(p.kair) / p.lustoja]).filter(([a, b]) => a > 0 && b > 0);
+  return l.length ? { n: l.length, ennen: l.reduce((s, x) => s + x[0], 0) / l.length, jalkeen: l.reduce((s, x) => s + x[1], 0) / l.length } : null;
+}
+function ennenJaJalkeenHtml(id) {
+  const x = ennenJaJalkeen(id); if (!x) return '';
+  const vertailu = !kuvioTiedot(id).harvennus.trim();
+  return `<div class="kortti" id="ennenjajalkeen"><table><tr><th>Luston leveys (${x.n} ${x.n === 1 ? 'puu' : 'puuta'})</th><th>mm/v</th></tr><tr><td>${vertailu ? 'Aiempi jakso' : 'Ennen harvennusta'}</td><td>${fi(x.ennen, 2)}</td></tr><tr><td>${vertailu ? 'Uusin jakso' : 'Harvennuksen jälkeen'}</td><td>${fi(x.jalkeen, 2)}</td></tr></table>
+    <p class="pieni">Ero ei ole suoraan harvennuksen vaikutus: lusto kapenee puun paksuuntuessa, ja sää vaihtelee. Vertaa harventamattomaan kuvioon, josta on kairattu samat vuodet.</p></div>`;
+}
+function tarkkuusHtml(id) {
+  const g = tarkkuus(mitatutKoealat(id).map(ppa)), i = tarkkuus(kasvutKoealoittain(id));
+  const rivi = (nimi, t, yks, des) => (t ? `<tr><td>${nimi}</td><td>${fi(t.ka, des)} ${yks}</td><td>±${fi(t.kv, 0)} %</td></tr>` : '');
+  return g || i ? `<div class="kortti"><table><tr><th>Tarkkuus nyt</th><th>Keskiarvo</th><th>Keskivirhe</th></tr>${rivi('Pohjapinta-ala', g, 'm²/ha', 1)}${rivi('Luston leveys', i, 'mm/v', 2)}</table>
+    <p class="pieni">Lasketaan koealojen välisestä vaihtelusta. Jos keskivirhe on yli 10 %, lisää koealoja. Se ei paljasta virhettä, joka toistuu joka koealalla.</p></div>` : '';
+}
+/** Järjestelmälliset koealapaikat: kuvio jaetaan n:ään suunnilleen yhtä suureen osaan ja paikka on osan keskellä.
+    Sama kuvio ja määrä antavat aina samat paikat. Tulos [E, N], järjestys lännestä lähimpään seuraavaan. */
+const paikatMuistissa = new Map();
+function koealapaikat(id) {
+  const n = tavoite(id), renkaat = vanha(id)?.renkaat || [], avain = id + ':' + n;
+  if (!n || !renkaat.length) return [];
+  if (paikatMuistissa.has(avain)) return paikatMuistissa.get(avain);
+  const r = kartanRajat([id]), vali = Math.sqrt((r[2] - r[0]) * (r[3] - r[1]) / 3000), ruudut = [];
+  for (let x = r[0] + vali / 2; x < r[2]; x += vali) for (let y = r[1] + vali / 2; y < r[3]; y += vali) if (sisalla([x, y], renkaat)) ruudut.push([x, y]);
+  if (ruudut.length < n) return [];
+  const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+  let osat = [ruudut[0]];
+  while (osat.length < n) osat.push(ruudut.reduce((p, q) => (Math.min(...osat.map((o) => d2(o, q))) > Math.min(...osat.map((o) => d2(o, p))) ? q : p)));
+  for (let k = 0; k < 40; k++) {
+    const s = osat.map(() => [0, 0, 0]);
+    for (const q of ruudut) { let j = 0; for (let i = 1; i < n; i++) if (d2(osat[i], q) < d2(osat[j], q)) j = i; s[j][0] += q[0]; s[j][1] += q[1]; s[j][2]++; }
+    osat = s.map((v, i) => (v[2] ? [v[0] / v[2], v[1] / v[2]] : osat[i]));
+  }
+  // Vähintään 8 m rajasta, jos kuvio on siihen riittävän leveä
+  const kelpaa = (o) => sisalla(o, renkaat) && etaisyysRajaan(o, renkaat) >= 8, sisalle = ruudut.filter(kelpaa), ehdokkaat = sisalle.length ? sisalle : ruudut;
+  osat = osat.map((o) => (kelpaa(o) ? o : ehdokkaat.reduce((p, q) => (d2(q, o) < d2(p, o) ? q : p))));
+  const jono = [osat.reduce((p, q) => (q[0] < p[0] ? q : p))];
+  while (jono.length < n) { const v = jono[jono.length - 1]; jono.push(osat.filter((o) => !jono.includes(o)).reduce((p, q) => (d2(q, v) < d2(p, v) ? q : p))); }
+  const tulos = jono.map((p) => p.map(Math.round));
+  paikatMuistissa.set(avain, tulos);
+  return tulos;
+}
+/** Paikat, joiden lähellä (20 m) ei ole vielä koealaa: [{ nro, p }]. */
+function vapaatPaikat(id) {
+  const tehdyt = kuvionKoealat(id).filter((k) => k.lat != null).map((k) => tm35(k.lat, k.lon));
+  return koealapaikat(id).map((p, i) => ({ nro: i + 1, p })).filter((x) => !tehdyt.some((t) => Math.hypot(t[0] - x.p[0], t[1] - x.p[1]) < 20));
+}
+const ILMANSUUNNAT = ['pohjoiseen', 'koilliseen', 'itään', 'kaakkoon', 'etelään', 'lounaaseen', 'länteen', 'luoteeseen'];
+function matkaTeksti(id) {
+  const v = vapaatPaikat(id)[0];
+  if (!v) return '';
+  if (!gps.oma) return `Seuraava koealapaikka: ${v.nro}.`;
+  const dx = v.p[0] - gps.oma.p[0], dy = v.p[1] - gps.oma.p[1], m = Math.hypot(dx, dy);
+  return `Koealapaikka ${v.nro}: ${m < 10 ? 'olet perillä' : `${m < 1000 ? Math.round(m) + ' m' : fi(m / 1000, 1) + ' km'} ${ILMANSUUNNAT[Math.round(Math.atan2(dx, dy) / Math.PI * 4 + 8) % 8]}`}.`;
+}
+
+/* ---------- Harvennus ja lustot ---------- */
+/** 'kk/vvvv' -> ensimmäinen kasvukausi harvennuksen jälkeen: tammi–huhtikuu sama vuosi, muuten seuraava (sama sääntö kuin laskurissa).
+    Pelkkä vuosi on jo kasvukausi. Virheellinen = null. */
+function kasvukausi(s) {
+  const t = String(s ?? '').trim(), m = /^(\d{1,2})\s*[/.]\s*(\d{4})$/.exec(t);
+  if (m && m[1] >= 1 && m[1] <= 12) return Number(m[2]) + (Number(m[1]) <= 4 ? 0 : 1);
+  return /^\d{4}$/.test(t) ? Number(t) : null;
+}
+/** Uloimman täyden luston vuosi: elokuusta alkaen kuluva vuosi, muuten edellinen (sama sääntö kuin laskurissa). */
+const uloinLusto = (aika) => { const v = Number(aika.slice(0, 4)), kk = Number(aika.slice(5, 7)); return kk >= 8 ? v : v - 1; };
+/**
+ * Kairauksen jaksot. raja = ensimmäinen kasvukausi harvennuksen jälkeen, n = täydet lustot rajasta alkaen.
+ * Harventamattomalla kuviolla rajan voi antaa toisen kuvion harvennuksesta (vertailu), jotta molemmista mitataan samat vuodet.
+ * ennen: mitataanko myös edeltävä jakso. Yli 10 vuotta sitten harvennetulla ei mitata, koska väliin jäisi mittaamattomia lustoja.
+ */
+function kairausjaksot(k) {
+  const t = kuvioTiedot(k.kuvio), oma = kasvukausi(t.harvennus), raja = oma ?? kasvukausi(t.vertailu), uloin = uloinLusto(k.aika), n = raja == null ? null : uloin - raja + 1;
+  return { raja, uloin, n, vertailu: oma == null && raja != null, aika: oma == null ? t.vertailu : t.harvennus, jalkeen: n == null || n >= 1, ennen: n != null && n <= LUSTOJA_ENINT, ennenUloin: n >= 1 ? raja - 1 : uloin };
+}
+/** Harvennuksen jälkeiset täydet lustot, enintään 10. Harventamattomalla (tai juuri harvennetulla) kuviolla 5. */
+function oletusLustoja(k) {
+  const n = kairausjaksot(k).n ?? LUSTOJA;
+  return n >= 1 ? Math.min(LUSTOJA_ENINT, n) : LUSTOJA;
+}
+
+/* ---------- Pohjatiedot: metsäsuunnitelma ---------- */
+/** Tapion/Metsäkeskuksen ForestData-XML (metsäsuunnitelma). Nimiavaruuden etuliitteistä ei välitetä. */
+function luePohjaXml(teksti) {
+  const doc = new DOMParser().parseFromString(teksti.replace(/^[^<]*/, '').replace(/^<\?xml[^>]*\?>/, ''), 'text/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error('XML-tiedosto on viallinen');
+  const kaikki = (e, n) => [...e.getElementsByTagNameNS('*', n)];
+  const arvo = (e, n) => { const x = kaikki(e, n)[0]; return x && x.textContent.trim() !== '' ? x.textContent.trim() : null; };
+  const num = (e, n) => { const v = arvo(e, n); return v == null || Number.isNaN(Number(v)) ? null : Number(v); };
+  const tulos = tyhjaPohja();
+  for (const s of kaikki(doc, 'Stand')) {
+    let id = (arvo(s, 'StandNumber') || '') + (arvo(s, 'StandNumberExtension') || '');
+    if (!id) continue;
+    if (tulos.kuviot[id]) { const alku = id; let i = 2; while (tulos.kuviot[id]) id = `${alku}_${i++}`; } // sama numero toisella palstalla
+    // Mitattu tila (type 1) ensin, muuten laskettu
+    const tilat = kaikki(s, 'TreeStandDataDate');
+    const t = tilat.find((x) => x.getAttribute('type') === '1') || tilat[0];
+    const ositteet = !t ? [] : yhdistaOsitteet(kaikki(t, 'TreeStratum').map((o) => ({ laji: num(o, 'TreeSpecies'), ika: num(o, 'Age'),
+      g: num(o, 'BasalArea'), n: num(o, 'StemCount'), d: num(o, 'MeanDiameter'), h: num(o, 'MeanHeight') })));
+    const renkaat = kaikki(s, 'LinearRing').map((r) => {
+      const c = kaikki(r, 'coordinates')[0], pl = kaikki(r, 'posList')[0];
+      if (c) return c.textContent.trim().split(/\s+/).map((p) => p.split(',').slice(0, 2).map(Number));
+      const l = pl ? pl.textContent.trim().split(/\s+/).map(Number) : [];
+      return l.reduce((a, x, i) => (i % 2 ? a : a.concat([[x, l[i + 1]]])), []);
+    }).filter((r) => r.length > 2 && r.every((p) => p[0] > 50000 && p[0] < 800000 && p[1] > 6500000 && p[1] < 7900000)) // ETRS-TM35FIN
+      .map((r) => r.map((p) => p.map((x) => pyorista(x, 1))));
+    tulos.kuviot[id] = { ala: num(s, 'Area'), kasvupaikka: num(s, 'FertilityClass'), kehitys: arvo(s, 'DevelopmentClass'),
+      pvm: t ? t.getAttribute('date') : null, huom: arvo(s, 'StandInfo'), ositteet, renkaat };
+  }
+  return tulos;
+}
+/** Harvennus ja syntytapa suunnitelman huomautuksesta: "Harvennettu 10/2019. Istutettu." tai "Istutettu (kuusi)." Samat säännöt kuin laskurissa (suunnitelma.mjs). */
+function lueHuomautus(teksti) {
+  const synty = {}, nimet = { mänty: 1, kuusi: 2, rauduskoivu: 3 };
+  for (const [, , tapa, lajit] of (teksti || '').matchAll(/(^|\s)(Istutettu|Kylvetty|Luontainen)(?: \(([^()]*)\))?\.(?=\s|$)/g))
+    for (const l of lajit ? lajit.split(',').map((x) => nimet[x.trim()]).filter(Boolean) : KYSY_SYNTYTAPA) synty[l] = tapa.toLowerCase();
+  return { harvennus: /(^|\s)Harvennettu ((?:\d{1,2}\/)?\d{4})\.(?=\s|$)/.exec(teksti || '')?.[2] || '', synty };
+}
+/** Täydentää vain tyhjät kohdat: maastossa kirjattu tieto ei muutu. */
+function taydennaHuomautuksista() {
+  let n = 0;
+  for (const id in pohja.kuviot) {
+    const v = pohja.kuviot[id], h = lueHuomautus(v.huom), lajit = Object.keys(h.synty).filter((l) => v.ositteet.some((o) => o.laji === Number(l)));
+    if (!h.harvennus && !lajit.length) continue;
+    const t = kuvioTiedot(id), ennen = JSON.stringify(t);
+    t.harvennus ||= h.harvennus;
+    for (const l of lajit) t.synty[l] ||= h.synty[l];
+    if (JSON.stringify(t) !== ennen) n++;
+  }
+  if (n) tallenna();
+  return n;
+}
+/** Saman puulajin ositteet yhteen: pohjapinta-ala summana, läpimitta, pituus ja ikä pohjapinta-alalla painotettuna. */
+function yhdistaOsitteet(lista) {
+  const m = {};
+  for (const o of lista) { const l = o.laji >= 1 && o.laji <= 4 ? o.laji : 5; (m[l] ??= []).push(o); }
+  return Object.keys(m).map((l) => {
+    const os = m[l];
+    if (os.length === 1) return { ...os[0], laji: Number(l) };
+    const summa = (k) => os.some((o) => o[k] != null) ? pyorista(os.reduce((s, o) => s + (o[k] || 0), 0), 1) : null;
+    const pka = (k) => { const x = os.filter((o) => o[k] != null), w = x.reduce((s, o) => s + (o.g || 0), 0);
+      return !x.length ? null : pyorista(w ? x.reduce((s, o) => s + o[k] * (o.g || 0), 0) / w : x[0][k], 1); };
+    return { laji: Number(l), ika: pka('ika'), g: summa('g'), n: summa('n'), d: pka('d'), h: pka('h') };
+  }).sort((a, b) => (b.g || 0) - (a.g || 0));
+}
+function lueCsv(teksti) {
+  // Yhdessä tiedostossa voi olla useita tauluja peräkkäin: uusi otsikkorivi alkaa sanalla kuvio_id tai koeala_id.
+  const taulut = [];
+  let nyt = null;
+  for (const r of teksti.replace(/^\uFEFF/, '').split(/\r?\n/).filter((x) => x.trim() !== '')) {
+    const solut = r.split(';').map((s) => s.trim());
+    if (solut[0] === 'kuvio_id' || solut[0] === 'koeala_id') { nyt = { otsikot: solut, rivit: [] }; taulut.push(nyt); continue; }
+    if (nyt) nyt.rivit.push(Object.fromEntries(nyt.otsikot.map((n, i) => [n, solut[i] || null])));
+  }
+  return taulut;
+}
+/** Laskurin taulut kuviot.csv ja ositteet.csv pohjatiedoiksi (ilman karttaa, ellei raja_wkt ole täytetty). */
+function luePohjaCsv(teksti) {
+  const tulos = tyhjaPohja(), taulut = lueCsv(teksti);
+  for (const t of taulut) if (t.otsikot.includes('ala_ha')) for (const r of t.rivit) {
+    const renkaat = [...(r.raja_wkt || '').matchAll(/\(([^()]+)\)/g)].map((m) => m[1].split(',').map((p) => p.trim().split(/\s+/).map(Number)));
+    tulos.kuviot[r.kuvio_id] = { ala: luku(r.ala_ha), kasvupaikka: luku(r.kasvupaikka), kehitys: null, pvm: r.pvm, huom: null, ositteet: [], renkaat };
+  }
+  for (const t of taulut) if (t.otsikot.includes('g_m2ha')) for (const r of t.rivit) {
+    const k = (tulos.kuviot[r.kuvio_id] ??= { ...(pohja.kuviot[r.kuvio_id] || { renkaat: [] }), pvm: r.pvm, ositteet: [] });
+    k.ositteet = yhdistaOsitteet([...k.ositteet, { laji: luku(r.puulaji), ika: luku(r.ika_v), g: luku(r.g_m2ha), n: luku(r.n_ha), d: luku(r.dgm_cm), h: luku(r.hgm_m) }]);
+  }
+  return tulos;
+}
+
+/** Tuo maastokäynnin tiedoston mittaukset. Jo puhelimessa olevia koealoja ja kuviotietoja ei muuteta. Palauttaa null, jos taulut puuttuvat. */
+function tuoMaastokaynti(teksti) {
+  const taulut = lueCsv(teksti), rivit = (sarake) => taulut.find((t) => t.otsikot.includes(sarake))?.rivit || [];
+  const koealat = rivit('relaskooppikerroin'), havainnot = rivit('d_cm');
+  if (!koealat.length) return null;
+  for (const r of rivit('syntytapa_kuusi')) if (!tila.kuviot[r.kuvio_id]) {
+    const synty = {};
+    ['manty', 'kuusi', 'rauduskoivu', 'hieskoivu'].forEach((l, i) => { if (r['syntytapa_' + l]) synty[i + 1] = r['syntytapa_' + l]; });
+    tila.kuviot[r.kuvio_id] = { synty, harvennus: r.harvennus_kk || r.harvennusvuosi || '', vertailu: r.vertailu_harvennus || '', huom: r.huom || '',
+      hakkuu: Object.keys(KUVION_TILA).find((k) => KUVION_TILA[k] === r.kuvion_tila) || (r.harvennettu_2023_jalkeen === '1' ? 'harvennus' : '') };
+  }
+  let uusia = 0;
+  for (const r of koealat) {
+    if (koeala(r.koeala_id)) continue;
+    const des = (x) => (x == null ? null : Number(x.replace(',', '.')));
+    const k = { id: r.koeala_id, kuvio: r.kuvio_id, aika: r.aika || '', lat: des(r.lat), lon: des(r.lon), tark: des(r.tarkkuus_m), kerroin: des(r.relaskooppikerroin) || 1,
+      kasvupaikka: des(r.kasvupaikka), luku: {}, huom: r.huom || '', puut: [], valmis: r.valmis !== '0' };
+    for (const l in LUKUSARAKE) if (luku(r[LUKUSARAKE[l]])) k.luku[l] = fi(luku(r[LUKUSARAKE[l]]));
+    if (!onLukemia(k)) for (const l in LUKUSARAKE) if (luku(r[LUKUSARAKE[l]]) != null) k.luku[l] = '0'; // puuttomaksi kirjattu koeala
+    havainnot.filter((h) => h.koeala_id === k.id).forEach((h, i) => k.puut.push({ nro: luku(h.puu_nro) || i + 1, laji: luku(h.puulaji) || 5, ymparys: h.ymparys_cm != null,
+      mitta: h.ymparys_cm ?? h.d_cm ?? '', h: h.h_m || '', kair: h.lustot_yht_mm ?? h.sadekasvu5_mm ?? h.sadekasvu10_mm ?? '',
+      lustoja: luku(h.lustoja_kpl) || (h.sadekasvu5_mm == null && h.sadekasvu10_mm != null ? 10 : oletusLustoja(k)), ika: luku(h.ika_v), vika: (h.vika || '').split(' ').filter(Boolean),
+      ekair: h.ennen_lustot_yht_mm ?? '', elustoja: luku(h.ennen_lustoja_kpl) || LUSTOJA_ENNEN, kairv: h.lustot_vuosittain_mm ?? '', ekairv: h.ennen_lustot_vuosittain_mm ?? '' }));
+    tila.koealat.push(k); uusia++;
+  }
+  return { uusia, ohitettu: koealat.length - uusia };
+}
+
+/* ---------- Koordinaatit ---------- */
+/** WGS84 (lat, lon asteina) -> ETRS-TM35FIN [E, N] metreinä. Poikittainen Mercator, Krügerin sarja (JHS 197), GRS80, keskimeridiaani 27°. */
+function tm35(lat, lon) {
+  const a = 6378137, f = 1 / 298.257222101, k0 = 0.9996, rad = Math.PI / 180;
+  const n = f / (2 - f), e = Math.sqrt(f * (2 - f)), A = a / (1 + n) * (1 + n ** 2 / 4 + n ** 4 / 64);
+  const h = [n / 2 - 2 * n ** 2 / 3 + 5 * n ** 3 / 16, 13 * n ** 2 / 48 - 3 * n ** 3 / 5, 61 * n ** 3 / 240];
+  const fii = lat * rad, l = (lon - 27) * rad;
+  const Q = Math.asinh(Math.tan(fii)) - e * Math.atanh(e * Math.sin(fii));
+  const beta = Math.atan(Math.sinh(Q)), eta0 = Math.atanh(Math.cos(beta) * Math.sin(l)), ksi0 = Math.asin(Math.sin(beta) * Math.cosh(eta0));
+  let ksi = ksi0, eta = eta0;
+  h.forEach((c, i) => { const m = 2 * (i + 1); ksi += c * Math.sin(m * ksi0) * Math.cosh(m * eta0); eta += c * Math.cos(m * ksi0) * Math.sinh(m * eta0); });
+  return [A * eta * k0 + 500000, A * ksi * k0];
+}
+/** Onko piste [E, N] kuvion sisällä (reiät mukana, parillisuussääntö). */
+function sisalla([x, y], renkaat) {
+  let s = false;
+  for (const r of renkaat) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) s = !s;
+  }
+  return s;
+}
+const kuvioPisteessa = (p) => Object.keys(pohja.kuviot).find((id) => sisalla(p, pohja.kuviot[id].renkaat || [])) || null;
+/** Etäisyys kuvion rajaan, m. */
+function etaisyysRajaan([x, y], renkaat) {
+  let paras = Infinity;
+  for (const r of renkaat) for (let i = 0; i < r.length - 1; i++) {
+    const [ax, ay] = r[i], dx = r[i + 1][0] - ax, dy = r[i + 1][1] - ay, L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0;
+    paras = Math.min(paras, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+  }
+  return paras;
+}
+
+/* ---------- Sijainti ---------- */
+const gps = { watch: null, oma: null, virhe: '' }; // oma: {lat, lon, tark, p: [E, N]}
+function gpsKaynnista() {
+  if (gps.watch != null) return;
+  if (!navigator.geolocation) { gps.virhe = 'Selain ei anna sijaintia.'; return; }
+  gps.virhe = '';
+  gps.watch = navigator.geolocation.watchPosition((s) => {
+    const { latitude: lat, longitude: lon, accuracy } = s.coords;
+    gps.oma = { lat: pyorista(lat, 6), lon: pyorista(lon, 6), tark: Math.round(accuracy), p: tm35(lat, lon) };
+    gps.virhe = '';
+    const k = nakyma.nimi === 'koeala' ? koeala(nakyma.id) : null;
+    if (k && Date.now() < (k.gpsAsti || 0) && (k.tark == null || gps.oma.tark <= k.tark)) {
+      k.lat = gps.oma.lat; k.lon = gps.oma.lon; k.tark = gps.oma.tark; tallenna();
+    }
+    gpsNayta();
+  }, (e) => {
+    gps.virhe = e.code === 1 ? 'Sijaintilupa puuttuu, tai Chrome ei anna sijaintia tälle sivulle.' : 'Sijaintia ei saada juuri nyt.';
+    if (e.code === 1) gpsSeis();
+    gpsNayta();
+  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 60000 });
+}
+function gpsSeis() { if (gps.watch != null) navigator.geolocation.clearWatch(gps.watch); gps.watch = null; }
+function gpsNayta() {
+  if (nakyma.nimi === 'kartta') { piirraKartta(); return; }
+  if (nakyma.nimi === 'koti' && $('tassa')) { $('tassa').innerHTML = tassaHtml(); return; }
+  const el = $('gps');
+  if (nakyma.nimi !== 'koeala' || !el) return;
+  const k = koeala(nakyma.id), hakee = Date.now() < (k.gpsAsti || 0) && !gps.virhe;
+  const v = vanha(k.kuvio), p = k.lat != null ? tm35(k.lat, k.lon) : null;
+  let t = k.lat != null ? `Sijainti tallessa, tarkkuus ±${k.tark} m.${hakee ? ' Tarkentuu vielä, pysy koealan keskellä.' : ''}`
+    : hakee ? 'Haetaan sijaintia. Pysy koealan keskellä.' : `Ei sijaintia. ${esc(gps.virhe)} Koeala tallentuu silti.`;
+  let luokka = k.lat != null ? 'ok' : hakee ? 'ohje' : 'varoitus';
+  if (p && v?.renkaat?.length && !sisalla(p, v.renkaat) && etaisyysRajaan(p, v.renkaat) > k.tark) {
+    const toinen = kuvioPisteessa(p);
+    t += ` <b>Sijainti ei ole kuviolla ${esc(k.kuvio)}${toinen ? `, vaan kuviolla ${esc(toinen)}` : ''}.</b>`; luokka = 'varoitus';
+  }
+  el.className = luokka; el.innerHTML = t;
+}
+function tassaHtml() {
+  if (!gps.oma) return gps.virhe ? `<div class="ohje">${esc(gps.virhe)} Valitse kuvio luettelosta tai kartalta.</div>` : '';
+  const id = kuvioPisteessa(gps.oma.p);
+  return id ? `<button class="iso paa" data-a="kuvio" data-id="${esc(id)}">Olet kuviolla ${esc(id)}: avaa</button>` : '';
+}
+
+/* ---------- Kartta ---------- */
+const kartta = { x: null, y: null, s: 1, valittu: null, osoittimet: new Map(), liike: 0 }; // x, y = keskipiste TM35FIN, s = px/m
+function kartanRajat(idt) {
+  const p = idt.flatMap((id) => (pohja.kuviot[id]?.renkaat || []).flat());
+  return p.length ? p.reduce((r, [x, y]) => [Math.min(r[0], x), Math.min(r[1], y), Math.max(r[2], x), Math.max(r[3], y)], [Infinity, Infinity, -Infinity, -Infinity]) : null;
+}
+function sovitaKartta(idt) {
+  const r = kartanRajat(idt), c = $('kanvas');
+  if (!r || !c) return;
+  kartta.x = (r[0] + r[2]) / 2; kartta.y = (r[1] + r[3]) / 2;
+  kartta.s = Math.min(c.clientWidth / (r[2] - r[0] + 1), c.clientHeight / (r[3] - r[1] + 1)) * (idt.length === 1 ? 0.45 : 0.92);
+}
+function nKartta() {
+  return ['Kuviokartta', `<div id="kartta"><canvas id="kanvas"></canvas>
+    <div class="kpainikkeet"><button data-a="zoom" data-v="1.6" aria-label="Lähennä">+</button><button data-a="zoom" data-v="0.625" aria-label="Loitonna">−</button>
+    <button data-a="omaan">Minä</button><button data-a="kokotila">Kaikki</button></div><div class="kpaneeli" id="kpaneeli"></div></div>`];
+}
+function karttaAuki() {
+  const c = $('kanvas');
+  if (kartta.valittu && vanha(kartta.valittu)?.renkaat?.length) sovitaKartta([kartta.valittu]); else if (kartta.x == null) sovitaKartta(Object.keys(pohja.kuviot));
+  const kohta = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  c.onpointerdown = (e) => { c.setPointerCapture(e.pointerId); if (!kartta.osoittimet.size) kartta.liike = 0; kartta.osoittimet.set(e.pointerId, kohta(e)); };
+  c.onpointermove = (e) => {
+    const o = kartta.osoittimet, ed = o.get(e.pointerId);
+    if (!ed) return;
+    const nyt = kohta(e);
+    if (o.size === 1) { kartta.x -= (nyt[0] - ed[0]) / kartta.s; kartta.y += (nyt[1] - ed[1]) / kartta.s; kartta.liike += Math.hypot(nyt[0] - ed[0], nyt[1] - ed[1]); }
+    else if (o.size === 2) {
+      const muu = [...o].find(([id]) => id !== e.pointerId)[1];
+      zoomaa(Math.hypot(nyt[0] - muu[0], nyt[1] - muu[1]) / Math.max(1, Math.hypot(ed[0] - muu[0], ed[1] - muu[1])), (nyt[0] + muu[0]) / 2, (nyt[1] + muu[1]) / 2);
+      kartta.x -= (nyt[0] - ed[0]) / 2 / kartta.s; kartta.y += (nyt[1] - ed[1]) / 2 / kartta.s; kartta.liike = 99;
+    }
+    o.set(e.pointerId, nyt); piirraKartta();
+  };
+  c.onpointercancel = (e) => kartta.osoittimet.delete(e.pointerId);
+  c.onpointerup = (e) => {
+    kartta.osoittimet.delete(e.pointerId);
+    if (kartta.liike > 12 || kartta.osoittimet.size) return;
+    const [px, py] = kohta(e);
+    kartta.valittu = kuvioPisteessa([kartta.x + (px - c.clientWidth / 2) / kartta.s, kartta.y - (py - c.clientHeight / 2) / kartta.s]);
+    piirraKartta();
+  };
+  c.onwheel = (e) => { e.preventDefault(); zoomaa(e.deltaY < 0 ? 1.2 : 1 / 1.2, ...kohta(e)); piirraKartta(); };
+  piirraKartta();
+}
+/** Suurennos niin, että kohta (px, py) pysyy paikallaan. */
+function zoomaa(kerroin, px, py) {
+  const c = $('kanvas'), s2 = Math.max(0.02, Math.min(20, kartta.s * kerroin));
+  const dx = px - c.clientWidth / 2, dy = py - c.clientHeight / 2;
+  kartta.x += dx / kartta.s - dx / s2; kartta.y -= dy / kartta.s - dy / s2; kartta.s = s2;
+}
+function piirraKartta() {
+  const c = $('kanvas');
+  if (!c) return;
+  const w = c.clientWidth, h = c.clientHeight, dpr = window.devicePixelRatio || 1;
+  c.width = w * dpr; c.height = h * dpr;
+  const g = c.getContext('2d');
+  g.scale(dpr, dpr);
+  const X = (x) => w / 2 + (x - kartta.x) * kartta.s, Y = (y) => h / 2 - (y - kartta.y) * kartta.s;
+  const idt = Object.keys(pohja.kuviot).filter((id) => pohja.kuviot[id].renkaat?.length);
+  if (kartta.x == null && gps.oma) { [kartta.x, kartta.y] = gps.oma.p; kartta.s = 1; }
+  const polku = (id) => { g.beginPath(); for (const r of pohja.kuviot[id].renkaat) { r.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](X(p[0]), Y(p[1]))); g.closePath(); } };
+  g.lineJoin = 'round';
+  const tyyli = getComputedStyle(document.documentElement), vari = (n) => tyyli.getPropertyValue(n).trim();
+  for (const id of idt) {
+    polku(id);
+    g.fillStyle = kuvionKoealat(id).length ? vari('--k-mitattu') : tila.kuviot[id]?.hakkuu === 'paate' ? vari('--k-hakattu') : vari('--k-tyhja');
+    g.fill('evenodd'); g.strokeStyle = vari('--k-raja'); g.lineWidth = 1.5; g.stroke();
+  }
+  if (kartta.valittu && idt.includes(kartta.valittu)) { polku(kartta.valittu); g.fillStyle = vari('--k-valittu'); g.fill('evenodd'); g.strokeStyle = vari('--k-valittu-r'); g.lineWidth = 4; g.stroke(); }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const teksti = (t, x, y, v) => { g.lineWidth = 4; g.strokeStyle = vari('--k-halo'); g.strokeText(t, x, y); g.fillStyle = v; g.fillText(t, x, y); };
+  g.font = '700 17px system-ui, Roboto, sans-serif';
+  for (const id of idt) {
+    const r = kartanRajat([id]);
+    if (Math.min((r[2] - r[0]), (r[3] - r[1])) * kartta.s < 30 && id !== kartta.valittu) continue; // liian pieni numerolle
+    const [x, y] = kuvionKeskus(id); teksti(id, X(x), Y(y), vari('--k-teksti'));
+  }
+  g.font = '700 14px system-ui, Roboto, sans-serif';
+  for (const k of tila.koealat) if (k.lat != null) {
+    const [x, y] = tm35(k.lat, k.lon);
+    g.beginPath(); g.arc(X(x), Y(y), 6, 0, 7); g.fillStyle = vari('--k-piste'); g.fill();
+    if (kartta.s > 0.4) teksti(k.id.split('-').pop(), X(x) + 14, Y(y), vari('--k-piste'));
+  }
+  if (kartta.valittu && kartta.s > 0.3) for (const v of vapaatPaikat(kartta.valittu)) {
+    const x = X(v.p[0]), y = Y(v.p[1]);
+    g.beginPath(); g.arc(x, y, 11, 0, 7); g.fillStyle = vari('--k-halo'); g.fill(); g.lineWidth = 2; g.strokeStyle = vari('--k-piste'); g.stroke();
+    g.fillStyle = vari('--k-piste'); g.fillText(v.nro, x, y + 0.5);
+  }
+  if (gps.oma) {
+    const x = X(gps.oma.p[0]), y = Y(gps.oma.p[1]);
+    g.beginPath(); g.arc(x, y, gps.oma.tark * kartta.s, 0, 7); g.globalAlpha = 0.2; g.fillStyle = vari('--k-oma'); g.fill(); g.globalAlpha = 1;
+    g.beginPath(); g.arc(x, y, 9, 0, 7); g.fillStyle = vari('--k-oma'); g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke();
+  }
+  const oma = gps.oma ? kuvioPisteessa(gps.oma.p) : null, v = kartta.valittu ? vanha(kartta.valittu) : null;
+  const paneeli = v
+    ? `<b>Kuvio ${esc(kartta.valittu)}</b> · ${kuvaus(kartta.valittu)}${kuvionKoealat(kartta.valittu).length < tavoite(kartta.valittu) ? `<br>${matkaTeksti(kartta.valittu)}` : ''}<button class="iso paa" data-a="kuvio" data-id="${esc(kartta.valittu)}">Avaa kuvio ${esc(kartta.valittu)}</button>`
+    : !idt.length ? 'Kuviorajoja ei ole ladattu. Lataa metsäsuunnitelman XML-tiedosto etusivulta.'
+      : `${gps.oma ? (oma ? `Olet kuviolla <b>${esc(oma)}</b> (±${gps.oma.tark} m).` : `Et ole millään kuviolla (±${gps.oma.tark} m).`) : esc(gps.virhe) || 'Haetaan sijaintia…'} Valitse kuvio napauttamalla.`;
+  if ($('kpaneeli').dataset.t !== paneeli) { $('kpaneeli').innerHTML = paneeli; $('kpaneeli').dataset.t = paneeli; }
+}
+/** Numeron paikka: kuvion sisällä oleva kohta, joka on kauimpana rajasta (karkea ruudukko, tulos muistiin). */
+const keskukset = new Map();
+function kuvionKeskus(id) {
+  if (keskukset.has(id)) return keskukset.get(id);
+  const renkaat = pohja.kuviot[id].renkaat, r = kartanRajat([id]);
+  let paras = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2], e = -1;
+  for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) {
+    const p = [r[0] + (r[2] - r[0]) * i / 16, r[1] + (r[3] - r[1]) * j / 16];
+    if (sisalla(p, renkaat)) { const d = etaisyysRajaan(p, renkaat); if (d > e) { e = d; paras = p; } }
+  }
+  keskukset.set(id, paras);
+  return paras;
+}
+
+/* ---------- Näkymät ---------- */
+function nayta(n) {
+  if (n) { nakyma = n; varmistus = null; auki.clear(); window.scrollTo(0, 0); }
+  const [otsikko, html] = { koti: nKoti, kartta: nKartta, kuvio: nKuvio, koeala: nKoeala, valmis: nValmis, vienti: nVienti, ohje: nOhje, asetukset: nAsetukset, paperi: nPaperi }[nakyma.nimi]();
+  const koti = otsikko === 'Hakkeri Maasto';
+  $('otsikko').textContent = otsikko; $('logo').style.display = koti ? '' : 'none';
+  if (koti) $('otsikko').insertAdjacentHTML('beforeend', ` <small>versio ${VERSIO}</small>`);
+  $('takaisin').style.display = nakyma.nimi === 'koti' ? 'none' : '';
+  $('karttanappi').style.display = nakyma.nimi === 'kartta' ? 'none' : '';
+  $('teemanappi').style.display = ['koti', 'kartta'].includes(nakyma.nimi) ? '' : 'none';
+  sovitaOtsikko();
+  $('sisalto').innerHTML = (tallennusToimii ? '' : '<div class="varoitus">TALLENNUS EI TOIMI. Tiedot katoavat, kun sivu suljetaan. Vie tulokset ennen sulkemista.</div>')
+    + (koti && avattuTiedostosta ? '<div class="varoitus"><b>Avattu puhelimen tiedostosta.</b> Chrome ei anna tälle sivulle sijaintia, eikä ole varmaa, että mittaukset säilyvät, kun Chrome suljetaan. Vie tulokset aina ennen sulkemista.</div>' : '') + html;
+  if (['koti', 'kartta', 'koeala'].includes(nakyma.nimi)) gpsKaynnista(); else gpsSeis();
+  if (nakyma.nimi === 'kartta') karttaAuki(); else gpsNayta();
+}
+/** Pienentää otsikkoa, kunnes se mahtuu kokonaan näkyviin myös puhelimen suurella tekstikoolla. */
+function sovitaOtsikko() {
+  const h = $('otsikko'); h.style.fontSize = '';
+  for (let koko = 1.15; koko >= 0.75 && h.scrollWidth > h.clientWidth; koko -= 0.05) h.style.fontSize = `${koko}rem`;
+}
+addEventListener('resize', sovitaOtsikko);
+const nappi = (a, teksti, data = {}, luokka = '') => `<button class="${luokka}" data-a="${a}"${Object.keys(data).map((k) => ` data-${k}="${esc(data[k])}"`).join('')}>${teksti}</button>`;
+const varmistusnappi = (avain, teksti, uudelleen = 'Paina uudelleen: poistetaan pysyvästi') =>
+  nappi('varmista', varmistus === avain ? uudelleen : teksti, { avain }, `vaara iso ${varmistus === avain ? 'varma' : ''}`);
+function kuvaus(id) {
+  const v = vanha(id);
+  if (!v) return 'ei vanhoja tietoja';
+  return [v.ala != null ? fi(v.ala, 1) + ' ha' : '', esc(KASVUPAIKAT[v.kasvupaikka] || ''), v.ositteet[0] ? LAJIT[v.ositteet[0].laji].toLowerCase() : '', KEHITYSLUOKAT[v.kehitys] || ''].filter(Boolean).join(' · ');
+}
+
+function luetteloHtml() {
+  const idt = kuvioIdt().filter((id) => id.toLowerCase().startsWith(suodatin.toLowerCase()));
+  // Aloitetut kuviot ensin
+  const kortit = [...idt.filter((id) => kuvionKoealat(id).length), ...idt.filter((id) => !kuvionKoealat(id).length)].map((id) => {
+    const n = kuvionKoealat(id).length;
+    return `<button class="kortti kuviokortti${n ? ' aloitettu' : ''}" data-a="kuvio" data-id="${esc(id)}" aria-label="Kuvio ${esc(id)}"><span class="tunnus">${esc(id)}</span><span>${kuvaus(id)}</span>${n ? `<span class="merkki">${n} koealaa</span>` : ''}</button>`;
+  }).join('');
+  return kortit + (suodatin && !idt.includes(suodatin) ? nappi('lisaakuvio', `+ Lisää uusi kuvio ${esc(suodatin)}`, {}, 'iso') : '');
+}
+function listaHtml() {
+  if (!lista.length) return '';
+  const idt = lista.map((x) => String(x.id)), seur = idt.find((id) => !listaValmis(id));
+  const yht = idt.reduce((s, id) => s + tavoite(id), 0), teht = idt.reduce((s, id) => s + Math.min(tavoite(id), kuvionKoealat(id).length), 0);
+  return `<h2>Mittauslista</h2><p class="pieni">${idt.filter(listaValmis).length}/${idt.length} kuviota ja ${teht}/${yht} koealaa tehty.</p>
+    ${idt.map((id) => { const n = kuvionKoealat(id).length, ok = listaValmis(id);
+    return `<button class="kortti kuviokortti${ok ? ' aloitettu' : ''}" data-a="kuvio" data-id="${esc(id)}" aria-label="Mittauslista, kuvio ${esc(id)}"><span class="tunnus">${esc(id)}</span><span>${kuvaus(id)}</span><span class="merkki${id === seur ? ' kesken' : ''}">${ok ? 'valmis' : `${n}/${tavoite(id)}`}</span></button>`; }).join('')}`;
+}
+function nKoti() {
+  const on = Object.keys(pohja.kuviot).length;
+  return ['Hakkeri Maasto', `
+    ${tila.koealat.length ? nappi('nakyma', `Vie tulokset (${tila.koealat.length} koealaa)`, { n: 'vienti' }, 'iso') : ''}
+    ${on ? '' : `<div class="ohje">Lataa ensin metsäsuunnitelma, niin saat kuviokartan ja vanhat tiedot. Voit myös mitata ilman sitä: kirjoita kuvion numero.</div>${nappi('tuo', 'Lataa metsäsuunnitelma', {}, 'iso paa')}`}
+    <div id="tassa">${tassaHtml()}</div>
+    ${listaHtml()}
+    ${lista.length ? '<h2>Kaikki kuviot</h2>' : ''}<label for="haku">Kuvion numero</label><input id="haku" inputmode="numeric" autocomplete="off" value="${esc(suodatin)}">
+    <div id="luettelo">${luetteloHtml()}</div>
+    <h2>Muut</h2>
+    <div class="rivi">${nappi('nakyma', 'Mittausohje', { n: 'ohje' })}${nappi('nakyma', 'Asetukset', { n: 'asetukset' })}</div>
+    ${nappi('nakyma', 'Paperilomake ja lustoasteikko', { n: 'paperi' }, 'iso')}`];
+}
+function nAsetukset() {
+  const n = Object.keys(pohja.kuviot).length;
+  return ['Asetukset', `
+    <h2>Vanhat tiedot</h2><p>${n ? `Ladattu ${n} kuviota.` : 'Ei ladattu.'}</p>${nappi('tuo', 'Lataa metsäsuunnitelma, mittauslista tai maastokäynti', {}, 'iso')}
+    <p class="pieni">Metsäsuunnitelma XML-tiedostona, mittauslista JSON-tiedostona tai aiemmin viety maastokäynti. Puhelimessa jo olevat mittaukset säilyvät.</p>
+    <h2>Tyhjennys</h2>${varmistusnappi('kaikki', 'Poista kaikki mittaukset')}
+    <p class="pieni">Tee tämä vasta, kun tulokset ovat varmasti tallessa muualla. Hakkeri Maasto ${VERSIO}, koottu ${KOONTI}.</p>`];
+}
+
+function vanhatHtml(id) {
+  const v = vanha(id);
+  if (!v) return '<p>Tälle kuviolle ei ole vanhoja tietoja.</p>';
+  const tehty = mitatutKoealat(id).length, n = tavoite(id);
+  return `<div class="kortti"><p>${kuvaus(id)}</p>${kuvioMitattu(id) ? vertailuHtml(id) : !v.ositteet.length ? '<p>Ei puustotietoja.</p>'
+    : `<p>Puusto: ${v.ositteet.map((o) => `${LAJIT[o.laji].toLowerCase()}${o.ika ? ` ${fi(o.ika)} v` : ''}`).join(', ')}.</p><p class="pieni">Ennakkoarvio puustosta näytetään, kun kuvion koealat on mitattu (${tehty}/${n || 1}). Näin se ei ohjaa mittausta.</p>
+      ${tehty ? nappi('riittaa', `Mittaus riittää (${tehty} koealaa), näytä ennakkoarvio`, {}, 'iso') : ''}`}
+    ${v.huom ? `<p class="pieni">Suunnitelman huomautus: ${esc(v.huom)}</p>` : ''}</div>`;
+}
+/** Ennakkoarvio ja mitattu puusto allekkain puulajeittain. */
+function vertailuHtml(id) {
+  const v = vanha(id), m = mitattuPuusto(id), lajit = [...new Set([...v.ositteet.map((o) => o.laji), ...Object.keys(m).map(Number)])].sort(), arvio = (l) => v.ositteet.find((o) => o.laji === l) || {};
+  const rivi = (nimi, x, c = '') => `<tr class="${c}"><td>${nimi}</td><td>${fi(x.g, 1) || '–'}</td><td>${fi(x.d, 1) || '–'}</td><td>${fi(x.h, 1) || '–'}</td></tr>`, summa = (l) => l.reduce((s, x) => s + (x.g || 0), 0);
+  const yhtA = summa(v.ositteet), yhtM = summa(Object.values(m)), ero = yhtA ? Math.round(100 * (yhtM / yhtA - 1)) : null;
+  return `<table id="vertailu"><tr><th></th><th>PPA</th><th>Läpim. cm</th><th>Pituus m</th></tr>${lajit.map((l) => `<tr><th colspan="4" style="text-align:left">${LAJIT[l]}</th></tr>${rivi('Ennakkoarvio', arvio(l))}${rivi('Mitattu', m[l] || {}, 'yht')}`).join('')}
+    <tr><th colspan="4" style="text-align:left">Yhteensä</th></tr>${rivi('Ennakkoarvio', { g: yhtA })}${rivi('Mitattu', { g: yhtM }, 'yht')}</table>
+    <p class="pieni">${v.ositteet.length ? 'Ennakkoarvio on suunnitelmasta' : 'Suunnitelmassa ei ole puustotietoja'}${v.pvm ? ` (${pvmFi(v.pvm)})` : ''}.${ero == null ? '' : ` Mitattu pohjapinta-ala on ${ero === 0 ? 'sama' : `${Math.abs(ero)} % ${ero > 0 ? 'suurempi' : 'pienempi'}`}.`} Arvio ei ole oikea vastaus: jos ero on suuri, tarkista mittaus, mutta älä korjaa lukuja arvion suuntaan.</p>`;
+}
+function nKuvio() {
+  const id = nakyma.id, t = kuvioTiedot(id), v = vanha(id), ka = kuvionKoealat(id);
+  const lajit = [...new Set([...(v?.ositteet || []).map((o) => o.laji), ...Object.keys(t.synty).map(Number)])].filter((l) => KYSY_SYNTYTAPA.includes(l)).sort();
+  const pvm = v?.pvm ? `${Number(v.pvm.slice(5, 7))}/${v.pvm.slice(0, 4)}` : '';
+  return [`Kuvio ${id}`, `
+    ${t.hakkuu === 'paate' ? '<div class="ohje">Kuvio on merkitty päätehakatuksi. Koealoja ei tarvita, ellei kuviolle jäänyt puustoa.</div>' : ''}
+    ${nappi('uusikoeala', '+ Uusi koeala', {}, 'iso paa')}
+    ${ka.map((k) => `<button class="kortti" data-a="koeala" data-id="${esc(k.id)}"><b>Koeala ${esc(k.id)}</b>${k.valmis ? '' : ' <span class="merkki kesken">kesken</span>'}<br>PPA ${fi(ppa(k))} · ${oikeatPuut(k).length} puuta · ${pvmFi(k.aika)} ${k.aika.slice(11, 16)}${k.lat == null ? ' · ei sijaintia' : ''}</button>`).join('')}
+    ${tavoite(id) ? `<p class="pieni">Tavoite ${tavoite(id)} koealaa, tehty ${ka.length}.${listalla(id)?.kairauksia ? ` Kairaa ${listalla(id).kairauksia} puuta koealaa kohden.` : ''}${v?.renkaat?.length ? ' Paikat on numeroitu kartalle: mene numeron kohdalle äläkä siirrä paikkaa.' : ''}</p>` : ''}
+    ${tarkkuusHtml(id)}${ennenJaJalkeenHtml(id)}
+    <h2>Suunnitelman tiedot</h2>${vanhatHtml(id)}
+    <h2>Hakkuut</h2><div class="kortti">
+    <p><b>Onko kuviota hakattu${pvm ? ` vanhojen tietojen (${pvm})` : ' vanhojen tietojen'} jälkeen?</b></p>
+    <div class="kytkin">${[['ei', 'Ei'], ['harvennus', 'Harven&shy;nettu'], ['paate', 'Pääte&shy;hakattu']].map(([a, n]) => nappi('hakkuu', n, { v: a }, t.hakkuu === a ? 'on' : '')).join('')}</div>
+    <label for="harvennus">Viimeisin harvennus, kk/vvvv</label>
+    <input id="harvennus" data-k="harvennus" value="${esc(t.harvennus)}" placeholder="kk/vvvv" autocomplete="off"><div class="huomaa" id="harvhuom">${harvennusHuom(t)}</div>
+    ${t.harvennus.trim() && !t.vertailu ? '' : `<details ${t.vertailu ? 'open' : ''}><summary>Harventamaton vertailukuvio</summary><label for="vertailuaika">Toisen kuvion harvennus, kk/vvvv</label>
+    <input id="vertailuaika" data-k="vertailu" value="${esc(t.vertailu ?? '')}" placeholder="kk/vvvv" autocomplete="off"><p class="pieni">Kirjaa tähän sen kuvion harvennus, johon tätä verrataan. Silloin molemmista kairataan samat vuodet. Se ei merkitse tätä kuviota harvennetuksi.</p></details>`}</div>
+    <details ${Object.values(t.synty).some(Boolean) || t.huom ? 'open' : ''}><summary>Lisätiedot: syntytapa ja huomautus</summary>
+    ${(lajit.length ? lajit : KYSY_SYNTYTAPA).map((l) => `<b>${LAJIT[l]}</b><div class="kytkin">${SYNTYTAVAT.map((s) => nappi('synty', s, { l, s }, t.synty[l] === s ? 'on' : '')).join('')}</div>`).join('')}
+    <p class="pieni">Hieskoivu ja leppä kirjataan aina luontaisiksi.</p>
+    <label for="khuom">Huomautus kuviosta</label><textarea id="khuom" data-k="huom">${esc(t.huom)}</textarea></details>`];
+}
+const harvennusHuom = (t) => (t.harvennus.trim() && String(t.vertailu ?? '').trim() ? 'Kuviolla on oma harvennus, joten vertailukuvion ajankohtaa ei käytetä.' : t.harvennus.trim() && kasvukausi(t.harvennus) == null ? 'Kirjoita kuukausi ja vuosi, esimerkiksi 10/2019.' : '');
+
+/** Puulajit, jotka näytetään koealalla: vanhat tiedot, jo luetut ja kuvion muilla koealoilla olleet. */
+function koealanLajit(k) {
+  const l = new Set((vanha(k.kuvio)?.ositteet || []).map((o) => o.laji));
+  kuvionKoealat(k.kuvio).forEach((x) => { Object.keys(LAJIT).forEach((i) => { if (luku(x.luku[i])) l.add(Number(i)); }); });
+  return !l.size || auki.has('lajit') ? [1, 2, 3, 4, 5] : [...l].sort();
+}
+const ppaTeksti = (k) => `PPA ${fi(ppa(k))} m²/ha${k.kerroin !== 1 ? ` (kerroin ${fi(k.kerroin)})` : ''}`;
+
+/** Yhden puun tarkistus: selvästi mahdottomat ja epäilyttävät luvut. Ei estä tallennusta. */
+function puuHuom(k, p) {
+  const h = [], d = lapimitta(p), pit = luku(p.h), kr = luku(p.kair);
+  if (p.mitta && d == null) h.push(p.ymparys ? 'Ympärysmitta ei ole luku.' : 'Läpimitta ei ole luku.');
+  if (p.ymparys && d != null && d < 8) h.push('Pieni ympärysmitta: onko tämä läpimitta?');
+  if (d != null && (d < 3 || d > 70)) h.push(`Läpimitta ${fi(d)} cm: tarkista.${!p.ymparys && d > 70 ? ' Onko tämä ympärysmitta?' : ''}`);
+  if (p.h && pit == null) h.push('Pituus ei ole luku.');
+  if (pit != null && (pit < 1.3 || pit > 40)) h.push(`Pituus ${fi(pit)} m: tarkista.`);
+  else if (pit != null && d != null && d >= 3 && (pit / d > 1.6 || pit / d < 0.35)) h.push('Pituus ja läpimitta eivät sovi yhteen: tarkista.');
+  const j = kairausjaksot(k), er = luku(p.ekair), en = p.elustoja ?? LUSTOJA_ENNEN, kaksi = er != null || j.ennen;
+  const jakso = (teksti, x, kpl, vuosittain, nimi) => {
+    const alku = kaksi && nimi ? `${nimi}: ` : '', v = vuosiluvut(vuosittain);
+    if (teksti && x == null) h.push(`${alku}Kairauksen luku ei ole luku.`);
+    if (x != null && x / kpl > 8) h.push(`${alku}Yli 8 mm vuodessa: tarkista, että luku on millimetreinä ja ${kpl} luston summa.`);
+    if (x != null && x / kpl < 0.5) h.push(`${alku}Alle 0,5 mm vuodessa: tarkista, että luku on ${kpl} luston summa eikä keskiarvo.`);
+    if (v === null) h.push(`${alku}Vuosittaisissa leveyksissä on muutakin kuin lukuja.`);
+    else if (v.length && v.length !== kpl) h.push(`${alku}Vuosittaisia leveyksiä on ${v.length}, lustoja ${kpl}.`);
+    else if (v.length && x != null && Math.abs(v.reduce((s, y) => s + y, 0) - x) > 0.5) h.push(`${alku}Vuosittaiset leveydet ovat yhteensä ${fi(v.reduce((s, y) => s + y, 0), 1)} mm, kirjattu ${fi(x)} mm.`);
+  };
+  jakso(p.kair, kr, p.lustoja, p.kairv, j.vertailu ? 'Uusin jakso' : 'Harvennuksen jälkeen'); jakso(p.ekair, er, en, p.ekairv, j.vertailu ? 'Aiempi jakso' : 'Ennen harvennusta');
+  if (kr != null && j.n >= 1 && j.n <= LUSTOJA_ENINT && p.lustoja !== j.n) h.push(`${j.vertailu ? 'Vertailukuvion harvennuksesta' : 'Harvennuksesta'} ${j.aika.trim()} pitäisi olla ${j.n} täyttä lustoa (${j.raja}–${j.uloin}), kirjattu ${p.lustoja}. Tarkista laskenta tai harvennusaika.`);
+  if (kr != null && j.n < 1 && j.n != null) h.push(`Harvennuksen ${j.aika.trim()} jälkeen ei ole vielä täyttä lustoa. Kirjaa lustot kohtaan Ennen harvennusta.`);
+  if (er != null && kr == null && j.n >= 1) h.push(j.vertailu ? 'Kirjaa myös uusin jakso: kasvukerroin lasketaan siitä.' : 'Kirjaa myös harvennuksen jälkeiset lustot: kasvukerroin lasketaan niistä.');
+  if ((kr != null || er != null) && d == null) h.push('Kairatusta puusta tarvitaan myös läpimitta.');
+  return h.join(' ');
+}
+const mittaApu = (p) => (p.ymparys && lapimitta(p) != null ? `= läpimitta ${fi(lapimitta(p))} cm` : '');
+/** Vuosittaiset leveydet tekstistä: numerot välilyönnein, uloin ensin. Tyhjä = [], muu teksti = null. */
+const vuosiluvut = (s) => { const l = String(s ?? '').trim().split(/[\s/|]+/).filter(Boolean).map(luku); return l.includes(null) ? null : l; };
+/** ennen = harvennusta edeltävä jakso. */
+function kairausApu(p, ennen) { const v = luku(ennen ? p.ekair : p.kair), n = ennen ? p.elustoja ?? LUSTOJA_ENNEN : p.lustoja; return v != null && n ? `Keskimäärin ${fi(v / n, 1)} mm vuodessa.` : ''; }
+/** Yhden jakson kentät: yhteisleveys, lustojen määrä ja halutessa vuosittaiset leveydet. */
+function jaksoHtml(k, p, i, ennen) {
+  const j = kairausjaksot(k), n = ennen ? p.elustoja ?? LUSTOJA_ENNEN : p.lustoja, uloin = ennen ? j.ennenUloin : j.uloin, e = ennen ? 'e' : '', vuosittain = p[`${e}kairv`] ?? '', auki2 = auki.has('vuos:' + p.nro) || vuosittain;
+  const nimi = !j.ennen && !ennen ? '' : `<b>${ennen ? (j.vertailu ? 'Aiempi jakso' : 'Ennen harvennusta') : j.vertailu ? 'Uusin jakso' : 'Harvennuksen jälkeen'}</b> · `;
+  return `<div class="jakso">${nimi}${n} ${n === 1 ? 'lusto' : 'lustoa'} (kasvuvuodet ${uloin - n + 1}–${uloin})
+      <div class="rivi" style="align-items:end"><div><label for="${e}kair${i}">Yhteensä mm</label><input id="${e}kair${i}" inputmode="decimal" autocomplete="off" data-puu="${i}" data-p="${e}kair" value="${esc(p[`${e}kair`] ?? '')}"></div>
+      <div><label>Lustoja</label><div class="rivi" style="margin:0">${nappi('lustoja', '−', { i, d: -1, e })}<b style="text-align:center;font-size:1.6rem;line-height:3.2rem">${n}</b>${nappi('lustoja', '+', { i, d: 1, e })}</div></div></div>
+      <div class="apu" id="${e}kairapu${i}">${kairausApu(p, ennen)}</div>
+      ${auki2 ? `<label for="${e}kairv${i}">Leveydet vuosittain mm, uloin ensin (vapaaehtoinen)</label><input id="${e}kairv${i}" autocomplete="off" placeholder="1,9 2,1 1,8" data-puu="${i}" data-p="${e}kairv" value="${esc(vuosittain)}">` : ''}</div>`;
+}
+function puuHtml(k, p, i) {
+  const kair = auki.has('kair:' + p.nro) || p.kair || p.ekair || p.kairv || p.ekairv, j = kairausjaksot(k), vika = auki.has('vika:' + p.nro) || (p.vika || []).length;
+  const kentta = (n, nimi) => `<div><label for="${n}${i}">${nimi}</label><input id="${n}${i}" inputmode="decimal" autocomplete="off" data-puu="${i}" data-p="${n}" value="${esc(p[n])}"></div>`;
+  return `<div class="kortti"><div class="puuotsikko"><b>Puu ${p.nro}</b><select data-puu="${i}" data-p="laji" aria-label="Puulaji">${Object.keys(LAJIT).map((l) => `<option value="${l}"${p.laji == l ? ' selected' : ''}>${LAJIT[l]}</option>`).join('')}</select></div>
+    <div class="rivi">${kentta('mitta', p.ymparys ? 'Ympärys cm' : 'Läpimitta cm')}${kentta('h', 'Pituus m')}</div>
+    <div class="apu" id="apu${i}">${mittaApu(p)}</div>
+    ${kair ? `<div class="ohje"><b>Kairaus:</b> laske lustot kuoren sisäreunasta ydintä kohti ja mittaa niiden leveys <b>yhteensä</b>. Ei kuorta, ei keskiarvoa.${j.ennen && j.n >= 1 ? ' Jatka harvennuksen rajalta samaa lastua.' : j.ennen ? ' Harvennuksen jälkeen ei ole vielä täyttä lustoa.' : ''}</div>
+      ${j.jalkeen || p.kair || p.kairv ? jaksoHtml(k, p, i, false) : ''}${j.ennen || p.ekair || p.ekairv ? jaksoHtml(k, p, i, true) : ''}
+      ${auki.has('vuos:' + p.nro) || p.kairv || p.ekairv ? '' : nappi('avaa', '+ Leveydet vuosittain', { v: 'vuos:' + p.nro })}` : ''}
+    ${vika ? `<div class="rivi">${VIAT.map((v) => nappi('vika', v, { i, v }, (p.vika || []).includes(v) ? 'on' : '')).join('')}</div>` : ''}
+    <div class="huomaa" id="puuhuom${i}">${puuHuom(k, p)}</div>
+    <div class="rivi">${kair ? '' : nappi('avaa', '+ Kairaus', { v: 'kair:' + p.nro })}${vika ? '' : nappi('avaa', '+ Vika', { v: 'vika:' + p.nro })}${nappi('varmista', varmistus === 'puu:' + i ? 'Varma?' : 'Poista', { avain: 'puu:' + i }, 'vaara' + (varmistus === 'puu:' + i ? ' varma' : ''))}</div></div>`;
+}
+function nKoeala() {
+  const k = koeala(nakyma.id), v = vanha(k.kuvio), lajit = koealanLajit(k), t = tila.kuviot[k.kuvio];
+  const muutettu = v?.kasvupaikka && k.kasvupaikka !== v.kasvupaikka;
+  return [`Koeala ${k.id}`, `
+    <div id="gps" class="ohje"></div>
+    ${v && ['harvennus', 'paate'].includes(t?.hakkuu) ? '<div class="ohje">Kuvio on hakattu suunnitelman tietojen jälkeen.</div>' : ''}
+    <h2><span class="nro">1</span>Pohjapinta-ala</h2>
+    <p class="pieni">Kierrä relaskoopilla täysi kierros. Paina +1 puusta, joka täyttää hahlon, ja +½ rajapuusta. Voit myös kirjoittaa luvun.</p><div class="kortti">
+    ${lajit.map((l) => `<div class="laskuri"><div class="nimi">${LAJIT[l]}</div>
+      ${nappi('kumoa', '−', { l })}<input id="luku${l}" inputmode="decimal" autocomplete="off" data-luku="${l}" value="${esc(k.luku[l] || '')}" placeholder="0" aria-label="${LAJIT[l]}, luettuja puita">${nappi('luku', '+½', { l, d: 0.5 })}${nappi('luku', '+1', { l, d: 1 }, 'plus')}</div>`).join('')}
+    ${lajit.length < 5 ? nappi('avaa', '+ Muu puulaji', { v: 'lajit' }) : ''}
+    <div class="summa" id="ppa">${ppaTeksti(k)}</div></div>
+    <h2><span class="nro">2</span>Koepuut</h2>
+    <p class="pieni">Mittaa ${PUITA_VAH}–${PUITA_ENINT} puuta 1,3 metrin korkeudelta kuoren päältä. ${listalla(k.kuvio)?.kairauksia ? `Kairaa ${listalla(k.kuvio).kairauksia} puuta.` : 'Kairaus on vapaaehtoinen.'}</p>
+    <div class="kytkin">${nappi('ymparys', 'Läpimitta', { v: 0 }, tila.asetukset.ymparys ? '' : 'on')}${nappi('ymparys', 'Ympärysmitta', { v: 1 }, tila.asetukset.ymparys ? 'on' : '')}</div>
+    ${k.puut.map((p, i) => puuHtml(k, p, i)).join('')}
+    ${nappi('uusipuu', '+ Lisää puu', {}, 'iso')}
+    <h2><span class="nro">3</span>Kasvupaikka</h2>
+    ${auki.has('kasvupaikka') || !k.kasvupaikka ? `<div class="kaksi">${Object.keys(KASVUPAIKAT).map((c) => nappi('kasvupaikka', KASVUPAIKAT[c], { v: c }, k.kasvupaikka == c ? 'on' : '')).join('')}</div>`
+      : `<div class="kortti rivi" style="display:flex;align-items:center"><div style="flex:2"><b>${KASVUPAIKAT[k.kasvupaikka]}</b><span class="vanha">${muutettu ? `Vanha: ${KASVUPAIKAT[v.kasvupaikka]}` : v?.kasvupaikka ? 'Vanhoista tiedoista' : ''}</span></div>${nappi('avaa', 'Vaihda', { v: 'kasvupaikka' })}</div>`}
+    <label for="huom">Huomautus</label><textarea id="huom" data-k="huom">${esc(k.huom)}</textarea>
+    <div class="rivi">${nappi('gps', 'Hae sijainti uudelleen')}</div>
+    ${varmistusnappi('koeala:' + k.id, 'Poista koeala')}
+    <div class="ala">${nappi('valmis', 'Tallenna koeala', {}, 'paa')}</div>`];
+}
+/** Mitä koealalta puuttuu tavoitteeseen nähden. */
+function puutteet(k) {
+  const p = oikeatPuut(k), h = [], nd = p.filter((x) => lapimitta(x) != null).length, nh = p.filter((x) => luku(x.h) != null).length;
+  if (!onLukemia(k)) h.push('Yhtään puuta ei ole luettu. Koeala jää pois laskennasta, ellei nollaa kirjata.');
+  if (nd < PUITA_VAH) h.push(`Läpimittoja on ${nd}, tavoite ${PUITA_VAH}–${PUITA_ENINT}.`);
+  if (nh < PUITA_VAH) h.push(`Pituuksia on ${nh}, tavoite ${PUITA_VAH}–${PUITA_ENINT}.`);
+  p.forEach((x) => { const t = puuHuom(k, x); if (t) h.push(`Puu ${x.nro}: ${t}`); });
+  const nk = p.filter((x) => luku(x.kair) != null || luku(x.ekair) != null).length, tk = listalla(k.kuvio)?.kairauksia || 0;
+  if (nk < tk) h.push(`Kairauksia on ${nk}, tavoite ${tk}. Jos piirsit lastun paperille, tästä ei tarvitse välittää.`);
+  if (!k.kasvupaikka) h.push('Kasvupaikka puuttuu.');
+  if (k.lat == null) h.push('Sijainti puuttuu.');
+  return h;
+}
+function nValmis() {
+  const k = koeala(nakyma.id), h = puutteet(k), n = kuvionKoealat(k.kuvio).length;
+  return ['Tallennettu', `
+    <div class="ok"><b>Koeala ${esc(k.id)} on tallessa.</b><br>PPA ${fi(ppa(k))} m²/ha, ${oikeatPuut(k).length} puuta. Kuviolla ${esc(k.kuvio)} on nyt ${n}${tavoite(k.kuvio) ? `/${tavoite(k.kuvio)}` : ''} koealaa.</div>
+    ${h.length ? `<div class="varoitus">Tarkista:<br>${h.map(esc).join('<br>')}</div>${nappi('koeala', 'Palaa korjaamaan', { id: k.id }, 'iso')}${onLukemia(k) ? '' : nappi('nolla', 'Koealalla ei ole puita, kirjaa 0', {}, 'iso')}` : ''}
+    ${nappi('uusikoeala', `Seuraava koeala, kuvio ${esc(k.kuvio)}`, {}, 'iso paa')}
+    ${tarkkuusHtml(k.kuvio)}
+    ${kuvioMitattu(k.kuvio) && vanha(k.kuvio) ? `<h2>Kuvio ${esc(k.kuvio)} on mitattu</h2><div class="kortti">${vertailuHtml(k.kuvio)}</div>` : ''}
+    ${nappi('kartta', 'Vaihda kuviota kartalta', {}, 'iso')}
+    ${nappi('nakyma', 'Vaihda kuviota luettelosta', { n: 'koti' }, 'iso')}
+    ${nappi('nakyma', 'Lopeta ja vie tulokset', { n: 'vienti' }, 'iso')}`];
+}
+function nVienti() {
+  const kesken = tila.koealat.filter((k) => !k.valmis);
+  return ['Vie tulokset', `<p>Tallessa ${tila.koealat.length} koealaa ja ${tila.koealat.reduce((n, k) => n + oikeatPuut(k).length, 0)} puuta.</p>
+    ${kesken.length ? `<div class="ohje">Kesken: ${kesken.map((k) => esc(k.id)).join(', ')}. Ne viedään mukana merkinnällä kesken.</div>` : ''}
+    ${navigator.canShare && window.File ? nappi('jaa', 'Lähetä tulokset (sähköposti, Drive)', {}, 'iso paa') : ''}
+    ${nappi('vie', 'Tallenna tulokset puhelimeen', {}, 'iso paa')}
+    <div id="vientiviesti"></div>
+    <p>Kaikki mittaukset menevät yhteen tiedostoon. Tallenna se puhelimeen ja lähetä Driveen tai sähköpostiin. Avaa se tietokoneella Hakkeri Suunnitelmassa. Saman tiedoston voi ladata myös takaisin tähän työkaluun.</p>
+    ${nappi('nakyma', 'Lataa tiedosto tai poista mittaukset', { n: 'asetukset' }, 'iso')}`];
+}
+function nOhje() {
+  return ['Mittausohje', `
+    <h2>Koeala</h2>
+    <p>1. Valitse kuvio ja paina Uusi koeala, kun seisot koealan keskellä. Sijainti tarkentuu 1,5 minuuttia. Tee relaskooppikierros sillä aikaa.</p>
+    <p>2. Relaskooppi: täysi kierros, +1 jokaisesta hahlon täyttävästä puusta. Rajapuusta puolikas (+½), mikä on sama kuin joka toinen rajapuu.</p>
+    <p>3. Koepuut: ${PUITA_VAH}–${PUITA_ENINT} puuta. Ota ne, jotka ovat lähimpänä koealan keskipistettä, äläkä valitse komeimpia. Muuten keskiläpimitta ja arvo tulevat liian suuriksi.</p>
+    <p>4. Paina Tallenna koeala ja jatka seuraavaan.</p>
+    <p>Koealoja 3 hehtaarille, vähintään 3 kuviota kohden, ellei mittauslistassa ole muuta määrää.</p>
+    <p>Koealapaikat ovat kartalla numeroituina, kun kuvio on valittu. Kävele numeron kohdalle ja pysähdy siihen, vaikka vieressä olisi parempi tai huonompi kohta.</p>
+    <p>Epävarma puu: mittaa läpimitta ja etäisyys. Puu luetaan, jos etäisyys metreinä on enintään puolet läpimitasta senttimetreinä. Esimerkki: 26 cm paksu puu luetaan 13 metriin asti.</p>
+    <h2>Kairaus: mitä annetaan</h2>
+    <p><b>Uloimpien vuosilustojen leveys yhteensä, millimetreinä.</b> Ei yhden luston leveyttä eikä keskiarvoa. Työkalu kertoo, montako lustoa mitataan, ja näyttää keskiarvon tarkistukseksi.</p>
+    <p>Lustojen määrä: harvennuksen jälkeiset täydet vuodet, enintään 10. Harventamattomalla kuviolla 5. Kirjaa siksi viimeisin harvennus kuvion sivulle ennen kairausta.</p>
+    <p><b>Harvennetulla kuviolla kirjataan kaksi jaksoa:</b> harvennuksen jälkeiset lustot ja sitä edeltävät lustot, oletuksena 5. Kummastakin annetaan määrä ja leveys yhteensä. Edeltävä jakso alkaa siitä, mihin ensimmäinen päättyi. Kasvukerroin lasketaan vain harvennuksen jälkeisistä lustoista, ja edeltäviä käytetään harvennuksen vaikutuksen tarkistamiseen.</p>
+    <p>Harventamattomasta vertailukuviosta kairataan samat vuodet: kirjaa kuvion sivulle toisen kuvion harvennus.</p>
+    <p>1. Kairaa 1,3 metrin korkeudelta kohtisuoraan runkoa vastaan, koealan keskipisteen puolelta.</p>
+    <p>2. Mittaa lastu heti tuoreena, koska se kutistuu kuivuessaan.</p>
+    <p>3. Aseta viivaimen nolla kuoren sisäreunaan. Kuorta ei lasketa.</p>
+    <p>4. Laske pyydetty määrä vuosilustoja ydintä kohti ja lue mitta viimeisen sisäreunasta puolen millimetrin tarkkuudella.</p>
+    <p>5. Touko–heinäkuussa uloin lusto on vajaa. Jätä se pois ja aloita seuraavasta.</p>
+    <p>Jos lastussa näkyy vähemmän lustoja, vähennä määrää miinuksella ja kirjaa niiden yhteisleveys.</p>
+    <p>Esimerkki: viisi lustoa on yhteensä 9,5 mm. Kirjaa 9,5. Se on 1,9 mm vuodessa.</p>
+    <h2>Tallennus</h2>
+    <p>Tiedot tallentuvat puhelimeen jokaisesta painalluksesta. Vie tulokset jokaisen maastopäivän päätteeksi. Älä tyhjennä Chromen sivustotietoja ennen vientiä.</p>`];
+}
+
+/* ---------- Paperilomake (A4) ---------- */
+const TESTIVIIVA = 150, ASTEIKKO = 140, KAIROJA = 3; // mm, mm, lastuja koealalla
+/** Tulostimen korjaus: 150 mm:n testiviivan mitattu pituus -> kerroin. Tyhjä = 1, kelvoton = null. */
+function tulostuskorjaus() {
+  const t = tila.asetukset.testiviiva, m = luku(t);
+  if (!String(t ?? '').trim()) return 1;
+  return m && m >= 144 && m <= 156 ? TESTIVIIVA / m : null;
+}
+const paperinKuviot = () => (tila.asetukset.paperikuviot ?? lista.map((x) => x.id).join(', ')).split(/[\s,;]+/).filter(Boolean);
+const mm = (x) => String(Math.round(x * 1000) / 1000);
+/** Millimetriasteikko, pituus mm. Kerroin k venyttää vain pituussuunnassa. kaista = piirtoalueen korkeus. */
+function asteikkoSvg(pituus, k, kaista) {
+  let v = '';
+  for (let i = 0; i <= pituus; i++) {
+    const x = mm(3 + i * k), h = i % 10 === 0 ? 3 : i % 5 === 0 ? 2.2 : 1.3;
+    if (kaista) v += `<path d="M${x} 0V${h}M${x} ${kaista}V${kaista - h}" stroke="#000" stroke-width="${i % 10 ? 0.12 : 0.25}"/>`;
+    else v += `<path d="M${x} 0V${h}" stroke="#000" stroke-width="${i % 10 ? 0.12 : 0.25}"/>`;
+    if (i % 10 === 0) v += `<text x="${x}" y="${(kaista || 3) + 3}" font-size="2.6" text-anchor="middle">${i}</text>`;
+  }
+  const w = 3 + pituus * k, lev = mm(w + 4), kor = (kaista || 3) + 4;
+  return `<svg class="asteikko" style="width:${lev}mm;height:${kor}mm" viewBox="0 0 ${lev} ${kor}"><path d="M3 0H${mm(w)}${kaista ? `M3 ${kaista}H${mm(w)}` : ''}M3 0V${kaista || 3}" stroke="#000" stroke-width=".25" fill="none"/>${v}</svg>`;
+}
+function testisivuHtml() {
+  const k = tulostuskorjaus(), pysty = `<svg style="width:12mm;height:154mm" viewBox="0 0 12 154">${Array.from({ length: 151 }, (_, i) => `<path d="M0 ${2 + i}H${i % 10 === 0 ? 4 : i % 5 === 0 ? 3 : 1.6}" stroke="#000" stroke-width="${i % 10 ? 0.12 : 0.25}"/>${i % 10 ? '' : `<text x="5" y="${3 + i}" font-size="2.6">${i}</text>`}`).join('')}</svg>`;
+  return `<section class="arkki"><h1>Tulostuksen testisivu</h1>
+    <ol><li>Tulosta paperikoolla A4 ja koolla 100 % (”Todellinen koko”). Älä valitse kohtaa ”Sovita sivulle”.</li>
+    <li>Mittaa vaakaviiva teräsviivaimella nollasta 150:een, puolen millimetrin tarkkuudella.</li>
+    <li>Jos mitta on 149,5–150,5 mm, tulosta lomakkeet sellaisinaan.</li>
+    <li>Muuten kirjoita mitta Hakkeri Maaston kohtaan ”Testiviivan mitattu pituus”. Asteikot korjataan sen mukaan.</li>
+    <li>Testaa samalla tulostimella ja samoilla asetuksilla, joilla tulostat lomakkeet.</li></ol>
+    <h2>Vaakaviiva 150 mm, mittaa tämä</h2>${asteikkoSvg(TESTIVIIVA, 1, 0)}<p>Mitattu: __________ mm</p>
+    ${k && k !== 1 ? `<h2>Korjattu viiva, pitää nyt olla tasan 150 mm</h2>${asteikkoSvg(TESTIVIIVA, k, 0)}<p>Korjauskerroin ${fi(k, 4)}. Mitattu: __________ mm</p>` : ''}
+    <h2>Pystyviiva 150 mm, vain tarkistukseksi</h2>${pysty}</section>`;
+}
+function karttaSvg(id, L, K) {
+  const renkaat = vanha(id)?.renkaat || [], r = renkaat.length ? kartanRajat([id]) : null;
+  if (!r) return `<div style="width:${L}mm;height:${K}mm;border:.25mm solid #000">Ei kuviorajaa.</div>`;
+  const s = Math.min((L - 10) / (r[2] - r[0]), (K - 16) / (r[3] - r[1])), X = (x) => mm(L / 2 + (x - (r[0] + r[2]) / 2) * s), Y = (y) => mm((K - 8) / 2 - (y - (r[1] + r[3]) / 2) * s);
+  const jana = [100, 50, 20].find((m) => m * s < L * 0.4) || 10;
+  return `<svg style="width:${L}mm;height:${K}mm" viewBox="0 0 ${L} ${K}"><rect x=".15" y=".15" width="${L - 0.3}" height="${K - 0.3}" fill="none" stroke="#999" stroke-width=".2"/>
+    <path d="${renkaat.map((q) => q.map((p, i) => `${i ? 'L' : 'M'}${X(p[0])} ${Y(p[1])}`).join('') + 'Z').join('')}" fill="#eee" fill-rule="evenodd" stroke="#000" stroke-width=".4"/>
+    ${koealapaikat(id).map((p, i) => `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="2.6" fill="#fff" stroke="#000" stroke-width=".3"/><text x="${X(p[0])}" y="${Number(Y(p[1])) + 1.1}" font-size="3.1" font-weight="700" text-anchor="middle">${i + 1}</text>`).join('')}
+    <path d="M4 ${K - 4}h${mm(jana * s)}" stroke="#000" stroke-width=".6"/><text x="4" y="${K - 5.2}" font-size="2.8">${jana} m</text>
+    <path d="M${L - 6} ${K - 3}v-7m-1.4 2.2l1.4 -2.4l1.4 2.4" stroke="#000" stroke-width=".35" fill="none"/><text x="${L - 6}" y="${K - 11}" font-size="3" text-anchor="middle">P</text></svg>`;
+}
+const ruutu = '<i class="ruutu"></i>';
+function kuvioLohko(id) {
+  const v = vanha(id), t = tila.kuviot[id], l = listalla(id), paikat = koealapaikat(id);
+  return `<div class="lohko"><h2>Kuvio ${esc(id)} <small>${kuvaus(id)}</small></h2><div class="vieri">${karttaSvg(id, 96, 118)}<div style="flex:1">
+    <p><b>Tavoite ${tavoite(id) || '____'} koealaa</b>${l?.kairauksia ? `, ${l.kairauksia} kairausta koealalta` : ', 1–3 kairausta koealalta'}.</p>
+    ${v?.ositteet.length ? `<p>Puulajit: ${v.ositteet.map((o) => `${LAJIT[o.laji].toLowerCase()}${o.ika ? ` ${fi(o.ika)} v` : ''}`).join(', ')}. Ennakkoarvio jätettiin pois, jottei se ohjaa mittausta.</p>` : ''}
+    <p>Hakattu vanhojen tietojen jälkeen:<br>${ruutu} ei &nbsp; ${ruutu} harvennettu &nbsp; ${ruutu} päätehakattu</p>
+    <p>Viimeisin harvennus (kk/vvvv): ${esc(t?.harvennus) || '______ / ____________'}</p>
+    <p>${KYSY_SYNTYTAPA.filter((x) => !v?.ositteet.length || v.ositteet.some((o) => o.laji === x)).map((x) => `${LAJIT[x]}: ${SYNTYTAVAT.map((q) => `${t?.synty?.[x] === q ? '<i class="ruutu on"></i>' : ruutu} ${q}`).join(' &nbsp; ')}`).join('<br>')}</p>
+    ${paikat.length ? `<table class="tiivis"><tr><th>Paikka</th><th>E (TM35FIN)</th><th>N</th></tr>${paikat.map((p, i) => `<tr><td>${i + 1}</td><td>${p[0]}</td><td>${p[1]}</td></tr>`).join('')}</table>` : ''}
+    </div></div></div>`;
+}
+function koealaLohko(id, nro, k) {
+  const v = vanha(id), lajit = [...new Set((v?.ositteet || []).map((o) => o.laji))].slice(0, 4), vuosi = uloinLusto(aikaleima());
+  const ppaRivit = [...lajit.map((l) => LAJIT[l]), ...Array(5).fill('')].slice(0, 5);
+  return `<div class="lohko"><h2>Kuvio ${esc(id)}, koeala ${nro || '____ (vara)'} <small>Pvm ____________ Mittaaja ____________</small></h2>
+    <div class="vieri"><table class="puut"><tr><th>Puu</th><th>Laji</th><th>${tila.asetukset.ymparys ? 'Ympärys cm' : 'Läpim. cm'}</th><th>Pituus m</th><th>Vika</th></tr>${[1, 2, 3, 4, 5].map((i) => `<tr><td>${i}</td><td></td><td></td><td></td><td></td></tr>`).join('')}</table>
+    <table class="ppa"><tr><th>Relaskooppi</th><th>Tukkimiehen kirjanpito</th><th>PPA</th></tr>${ppaRivit.map((n) => `<tr><td>${n}</td><td></td><td></td></tr>`).join('')}</table></div>
+    <p class="huomrivi">Kasvupaikka: ${v?.kasvupaikka ? KASVUPAIKAT[v.kasvupaikka] : '__________'} &nbsp; ${ruutu} sama, muu: __________ Huom: ____________________________________________</p>
+    ${Array.from({ length: KAIROJA }, (_, i) => `<div class="kaira"><div class="kairatieto"><b>Lastu ${i + 1}</b> Puu nro _____<br>Uloin ${vuosi}, harv. v. ______<br>Jälkeen: ___ kpl _____ mm<br>Ennen: ___ kpl _____ mm</div>${asteikkoSvg(ASTEIKKO, k, 9)}</div>`).join('')}
+    </div>`;
+}
+function ohjesivuHtml(idt, k) {
+  const rivit = idt.map((id) => ({ id, n: tavoite(id), kai: listalla(id)?.kairauksia })), yht = rivit.reduce((s, x) => s + (x.n || 0), 0);
+  return `<section class="arkki"><h1>Maastomittaukset, ${idt.length} kuviota</h1>
+    <div class="vieri"><div style="flex:1"><h2>Koeala</h2><ol>
+      <li>Kävele kartan numeron kohdalle. Älä siirrä paikkaa. Lomakkeen koealan numero on sama kuin kartan numero.</li>
+      <li>Relaskooppi, kerroin 1: puu 1, rajapuu ½. Epävarma puu luetaan, jos etäisyys (m) on enintään puolet läpimitasta (cm).</li>
+      <li>Mittaa keskipistettä lähimmät 2–5 puuta 1,3 m:n korkeudelta kuoren päältä.</li>
+      <li>Vika: L laho, V lenko, H haara, K kuollut.</li></ol>
+    <h2>Kairaus</h2><ol>
+      <li>Kairaa mitatuista puista koealan keskipisteen puolelta, 1,3 m:n korkeudelta, kohtisuoraan runkoa vastaan.</li>
+      <li>Aseta tuore lastu asteikon kaistalle heti: kuoren sisäreuna nollaan, ydin oikealle.</li>
+      <li>Piirrä terävällä lyijykynällä poikkiviiva jokaisen vuosiluston rajaan (kesäpuun ulkoreuna).</li>
+      <li>Merkitse kohta, josta lustot selvästi levenevät: H ja arvioitu vuosi. Kasvu voi reagoida harvennukseen vasta 1–3 vuoden viiveellä (oma arvio), joten harvennus on voinut olla hiukan aiemmin. Yhden puun leveneminen ei riitä: harvennus on uskottava, kun muutos alkaa samoihin aikoihin useimmissa kuvion puissa.</li>
+      <li>Kirjoita joka viidennen luston vuosi asteikon yläpuolelle. Uloin täysi lusto on ${uloinLusto(aikaleima())}, jos kairaat ennen elokuuta ${uloinLusto(aikaleima()) + 1}.</li>
+      <li>Kuvaa lastu asteikon vieressä. Kuvasta voi mitata lustot myöhemmin lustomittarilla.</li></ol>
+    <p>Asteikon mittakaavan korjaus: ${fi(k, 4)}. Tarkista ennen metsää viivaimella, että 0–${ASTEIKKO} on ${ASTEIKKO} mm.</p></div>
+    <table style="width:78mm"><tr><th>Kuvio</th><th>ha</th><th>Koealoja</th><th>Kairauksia</th><th>Tehty</th></tr>${rivit.map((x) => `<tr><td><b>${esc(x.id)}</b></td><td>${fi(vanha(x.id)?.ala, 2)}</td><td>${x.n || ''}</td><td>${x.n ? (x.kai ? x.n * x.kai : `${x.n}–${3 * x.n}`) : ''}</td><td></td></tr>`).join('')}
+      <tr><td><b>Yht.</b></td><td>${fi(rivit.reduce((s, x) => s + (vanha(x.id)?.ala || 0), 0), 1)}</td><td>${yht}</td><td></td><td></td></tr></table></div></section>`;
+}
+function lomakkeetHtml() {
+  const k = tulostuskorjaus() || 1, idt = paperinKuviot();
+  return ohjesivuHtml(idt, k) + idt.map((id) => {
+    const n = tavoite(id) || 5, lohkot = [kuvioLohko(id), ...Array.from({ length: n }, (_, i) => koealaLohko(id, i + 1, k))];
+    if (lohkot.length % 2) lohkot.push(koealaLohko(id, 0, k));
+    let ulos = '';
+    for (let i = 0; i < lohkot.length; i += 2) ulos += `<section class="arkki">${lohkot[i]}${lohkot[i + 1]}</section>`;
+    return ulos;
+  }).join('');
+}
+let paperilaji = 'lomakkeet';
+function nPaperi() {
+  const idt = paperinKuviot(), sivuja = 1 + idt.reduce((s, id) => s + Math.ceil(((tavoite(id) || 5) + 1) / 2), 0);
+  return ['Paperilomake', `
+    <p>Tulosta tietokoneella. Paperikoko A4, koko 100 %, ei kohtaa ”Sovita sivulle”.</p>
+    <h2><span class="nro">1</span>Testaa mittakaava</h2>${nappi('tulosta', 'Tulosta testisivu', { v: 'testi' }, 'iso')}
+    <label for="testiviiva">Testiviivan mitattu pituus, mm</label><input id="testiviiva" data-paperi="testiviiva" inputmode="decimal" autocomplete="off" placeholder="150" value="${esc(tila.asetukset.testiviiva)}">
+    <p class="pieni">Jätä tyhjäksi, jos mitta on 149,5–150,5 mm. Korjaus muistetaan tällä laitteella.</p><div id="korjausviesti">${korjausViesti()}</div>
+    <h2><span class="nro">2</span>Tulosta lomakkeet</h2>
+    <label for="paperikuviot">Kuviot</label><textarea id="paperikuviot" data-paperi="paperikuviot">${esc(idt.join(', '))}</textarea>
+    <p class="pieni" id="sivumaara">${idt.length} kuviota, ${sivuja} sivua.</p>
+    ${nappi('tulosta', 'Tulosta lomakkeet', { v: 'lomakkeet' }, 'iso paa')}`];
+}
+function korjausViesti() {
+  const k = tulostuskorjaus();
+  if (k == null) return '<div class="varoitus">Mitan pitää olla 144–156 mm. Jos ero on suurempi, tulostin sovittaa sivua: valitse koko 100 % ja tulosta testisivu uudelleen.</div>';
+  return k === 1 ? '' : `<div class="ok">Asteikot tulostetaan kertoimella ${fi(k, 4)}. Tulosta testisivu uudelleen ja tarkista korjattu viiva.</div>`;
+}
+function teePaperi() { $('paperi').innerHTML = nakyma.nimi !== 'paperi' ? '' : paperilaji === 'testi' ? testisivuHtml() : lomakkeetHtml(); document.body.classList.toggle('paperille', nakyma.nimi === 'paperi'); }
+window.addEventListener('beforeprint', teePaperi);
+
+/* ---------- Vienti ---------- */
+const siisti = (s) => String(s ?? '').replace(/\s*[;\r\n]+\s*/g, ', ').trim(); // analyysin lukija ei tunne lainausmerkkejä
+function csv(sarakkeet, rivit) {
+  return '\uFEFF' + [sarakkeet.join(';'), ...rivit.map((r) => sarakkeet.map((s) => {
+    const v = r[s];
+    return v == null || v === '' ? '' : typeof v === 'number' ? String(v).replace('.', ',') : siisti(v);
+  }).join(';'))].join('\r\n') + '\r\n';
+}
+// Sarakkeet version 1.0 järjestyksessä, uudet rivin lopussa.
+const KOEALA_SARAKKEET = ['koeala_id', 'kuvio_id', 'aika', 'lat', 'lon', 'tarkkuus_m', 'relaskooppikerroin', 'kasvupaikka',
+  'luku_manty', 'luku_kuusi', 'luku_rauduskoivu', 'luku_hieskoivu', 'luku_muu', 'harvennettu_2023_jalkeen', 'huom',
+  'ppa_m2ha', 'kasvupaikka_vanha', 'gps_kuvio', 'valmis', 'kuvion_tila'];
+const HAVAINTO_SARAKKEET = ['koeala_id', 'puulaji', 'd_cm', 'ymparys_cm', 'h_m', 'sadekasvu5_mm', 'sadekasvu10_mm', 'ika_v', 'vika', 'puu_nro',
+  'lustoja_kpl', 'lustot_yht_mm', 'uloin_lusto_vuosi',
+  'ennen_lustoja_kpl', 'ennen_lustot_yht_mm', 'ennen_uloin_vuosi', 'lustot_vuosittain_mm', 'ennen_lustot_vuosittain_mm'];
+const KUVIO_SARAKKEET = ['kuvio_id', 'syntytapa_manty', 'syntytapa_kuusi', 'syntytapa_rauduskoivu', 'syntytapa_hieskoivu',
+  'harvennusvuosi', 'harvennettu_2023_jalkeen', 'koealoja', 'huom', 'harvennus_kk', 'kuvion_tila', 'vanha_tieto_pvm', 'vertailu_harvennus'];
+const hieskoivua = (id) => (vanha(id)?.ositteet || []).some((o) => o.laji === 4) || kuvionKoealat(id).some((k) => luku(k.luku[4]) || oikeatPuut(k).some((p) => p.laji === 4));
+const KUVION_TILA = { ei: 'ennallaan', harvennus: 'harvennettu', paate: 'hakattu' }; // vanhojen tietojen jälkeen
+const hakattu = (id) => (['harvennus', 'paate'].includes(tila.kuviot[id]?.hakkuu) ? 1 : 0);
+function koealatCsv() {
+  return csv(KOEALA_SARAKKEET, tila.koealat.map((k) => {
+    const r = { koeala_id: k.id, kuvio_id: k.kuvio, aika: k.aika, lat: k.lat, lon: k.lon, tarkkuus_m: k.tark, relaskooppikerroin: k.kerroin, kasvupaikka: k.kasvupaikka,
+      harvennettu_2023_jalkeen: hakattu(k.kuvio), huom: k.huom, ppa_m2ha: onLukemia(k) ? ppa(k) : null, kasvupaikka_vanha: vanha(k.kuvio)?.kasvupaikka,
+      gps_kuvio: k.lat != null ? kuvioPisteessa(tm35(k.lat, k.lon)) : null, valmis: k.valmis ? 1 : 0, kuvion_tila: KUVION_TILA[tila.kuviot[k.kuvio]?.hakkuu] };
+    for (const l in LUKUSARAKE) r[LUKUSARAKE[l]] = onLukemia(k) ? luku(k.luku[l]) || 0 : null; // täysin tyhjä koeala jää tyhjäksi: nolla on mittaustulos
+    return r;
+  }));
+}
+function havainnotCsv() {
+  return csv(HAVAINTO_SARAKKEET, tila.koealat.flatMap((k) => oikeatPuut(k).map((p) => {
+    const s = luku(p.kair), e = luku(p.ekair), vuosittain = (x) => (vuosiluvut(x) ?? []).map((v) => fi(v)).join(' ') || null;
+    return { koeala_id: k.id, puulaji: Number(p.laji), d_cm: lapimitta(p), ymparys_cm: p.ymparys ? luku(p.mitta) : null, h_m: luku(p.h),
+      sadekasvu5_mm: p.lustoja === 5 ? s : null, sadekasvu10_mm: p.lustoja === 10 ? s : null, ika_v: p.ika, vika: (p.vika || []).join(' '), puu_nro: p.nro,
+      lustoja_kpl: s == null ? null : p.lustoja, lustot_yht_mm: s, uloin_lusto_vuosi: s == null ? null : uloinLusto(k.aika),
+      ennen_lustoja_kpl: e == null ? null : p.elustoja ?? LUSTOJA_ENNEN, ennen_lustot_yht_mm: e, ennen_uloin_vuosi: e == null ? null : kairausjaksot(k).ennenUloin, lustot_vuosittain_mm: vuosittain(p.kairv), ennen_lustot_vuosittain_mm: vuosittain(p.ekairv) };
+  })));
+}
+function kuviotCsv() {
+  const idt = kuvioIdt().filter((id) => { const t = tila.kuviot[id]; return kuvionKoealat(id).length || (t && (t.hakkuu || t.harvennus || t.vertailu || t.huom || Object.values(t.synty).some(Boolean))); });
+  return csv(KUVIO_SARAKKEET, idt.map((id) => {
+    const t = kuvioTiedot(id);
+    return { kuvio_id: id, syntytapa_manty: t.synty[1], syntytapa_kuusi: t.synty[2], syntytapa_rauduskoivu: t.synty[3], syntytapa_hieskoivu: hieskoivua(id) ? 'luontainen' : null,
+      harvennusvuosi: kasvukausi(t.harvennus), harvennettu_2023_jalkeen: hakattu(id), koealoja: kuvionKoealat(id).length, huom: t.huom,
+      harvennus_kk: t.harvennus.replace('.', '/'), kuvion_tila: KUVION_TILA[t.hakkuu], vanha_tieto_pvm: vanha(id)?.pvm, vertailu_harvennus: String(t.vertailu ?? '').replace('.', '/') };
+  }));
+}
+/** Koko maastokäynti yhtenä tiedostona: taulut peräkkäin, tyhjä rivi välissä. CSV, koska Chrome ei suostu jakamaan JSON- tai XML-tiedostoa. */
+function vientiTiedosto() {
+  const a = aikaleima(), taulut = [koealatCsv(), havainnotCsv(), kuviotCsv()].map((t) => t.replace(/^\uFEFF/, ''));
+  return { nimi: `maastokaynti_${a.slice(0, 10)}_${a.slice(11, 13)}${a.slice(14, 16)}.csv`, teksti: '\uFEFF' + taulut.join('\r\n'), tyyppi: 'text/csv' };
+}
+function lataaTiedosto(t) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([t.teksti], { type: t.tyyppi + ';charset=utf-8' }));
+  a.download = t.nimi;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+
+/* ---------- Tapahtumat ---------- */
+function takaisin() {
+  const k = nakyma.nimi === 'koeala' ? koeala(nakyma.id) : null;
+  if (k) nayta({ nimi: 'kuvio', id: k.kuvio });
+  else if (nakyma.nimi === 'kartta' && nakyma.mista) nayta(nakyma.mista);
+  else nayta({ nimi: 'koti' });
+}
+const uusiPuu = (k) => {
+  const viime = k.puut[k.puut.length - 1];
+  const runsain = Object.keys(LAJIT).filter((l) => luku(k.luku[l])).sort((a, b) => luku(k.luku[b]) - luku(k.luku[a]))[0];
+  k.puut.push({ nro: k.puut.reduce((m, p) => Math.max(m, p.nro), 0) + 1, laji: Number(viime?.laji || runsain || vanha(k.kuvio)?.ositteet[0]?.laji || 2),
+    ymparys: tila.asetukset.ymparys, mitta: '', h: '', kair: '', lustoja: oletusLustoja(k), ekair: '', elustoja: LUSTOJA_ENNEN, kairv: '', ekairv: '', ika: null, vika: [] });
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-a]');
+  if (!b) return;
+  const d = b.dataset, k = ['koeala', 'valmis'].includes(nakyma.nimi) ? koeala(nakyma.id) : null;
+  if (d.a !== 'varmista') varmistus = null;
+  switch (d.a) {
+    case 'takaisin': takaisin(); break;
+    case 'nakyma': nayta({ nimi: d.n }); break;
+    case 'kartta': { const id = k ? k.kuvio : nakyma.nimi === 'kuvio' ? nakyma.id : null; const mista = nakyma.nimi === 'valmis' ? null : nakyma; kartta.valittu = nakyma.nimi === 'valmis' ? null : id; nayta({ nimi: 'kartta', mista }); break; }
+    case 'zoom': zoomaa(Number(d.v), $('kanvas').clientWidth / 2, $('kanvas').clientHeight / 2); piirraKartta(); break;
+    case 'omaan': gpsKaynnista(); if (gps.oma) { [kartta.x, kartta.y] = gps.oma.p; kartta.s = Math.max(kartta.s, 1); } kartta.valittu = null; piirraKartta(); break;
+    case 'kokotila': kartta.valittu = null; sovitaKartta(Object.keys(pohja.kuviot)); piirraKartta(); break;
+    case 'kuvio': suodatin = ''; nayta({ nimi: 'kuvio', id: d.id }); break;
+    case 'lisaakuvio': { const id = suodatin.replace(/[;\s-]+/g, ''); if (id) { kuvioTiedot(id); tallenna(); suodatin = ''; nayta({ nimi: 'kuvio', id }); } break; }
+    case 'hakkuu': kuvioTiedot(nakyma.id).hakkuu = d.v; tallenna(); nayta(); break;
+    case 'synty': { const t = kuvioTiedot(nakyma.id); t.synty[d.l] = t.synty[d.l] === d.s ? '' : d.s; tallenna(); nayta(); break; }
+    case 'uusikoeala': {
+      const id = k ? k.kuvio : nakyma.id, t = kuvioTiedot(id);
+      t.viimeNro = Math.max(t.viimeNro || 0, ...kuvionKoealat(id).map((x) => Number(x.id.split('-').pop()) || 0)) + 1; // poistetun numeroa ei käytetä uudelleen
+      const uusi = { id: `${id}-${t.viimeNro}`, kuvio: id, aika: aikaleima(), lat: null, lon: null, tark: null, gpsAsti: Date.now() + GPS_AIKA, kerroin: 1,
+        kasvupaikka: vanha(id)?.kasvupaikka || null, luku: {}, huom: '', puut: [], valmis: false };
+      for (let i = 0; i < PUITA_VAH; i++) uusiPuu(uusi);
+      tila.koealat.push(uusi); tallenna();
+      nayta({ nimi: 'koeala', id: uusi.id });
+      setTimeout(gpsNayta, GPS_AIKA + 100);
+      break;
+    }
+    case 'koeala': nayta({ nimi: 'koeala', id: d.id }); break;
+    case 'nolla': for (const l in LAJIT) k.luku[l] = '0'; tallenna(); nayta(); break;
+    case 'riittaa': kuvioTiedot(nakyma.id).riittaa = true; tallenna(); nayta(); break;
+    case 'valmis': k.valmis = true; tallenna(); nayta({ nimi: 'valmis', id: k.id }); break;
+    case 'gps': Object.assign(k, { lat: null, lon: null, tark: null, gpsAsti: Date.now() + GPS_AIKA }); tallenna(); gpsSeis(); gpsKaynnista(); gpsNayta(); setTimeout(gpsNayta, GPS_AIKA + 100); window.scrollTo(0, 0); break;
+    case 'avaa': auki.add(d.v); nayta(); if (d.v.startsWith('kair:')) { const i = k.puut.findIndex((p) => 'kair:' + p.nro === d.v); ($('kair' + i) ?? $('ekair' + i))?.focus(); } break;
+    case 'kasvupaikka': k.kasvupaikka = Number(d.v); auki.delete('kasvupaikka'); tallenna(); nayta(); break;
+    case 'luku': asetaLuku(k, d.l, (luku(k.luku[d.l]) || 0) + Number(d.d)); ((k.askeleet ??= {})[d.l] ??= []).push(Number(d.d)); tallenna(); break;
+    case 'kumoa': asetaLuku(k, d.l, Math.max(0, (luku(k.luku[d.l]) || 0) - (k.askeleet?.[d.l]?.pop() || 1))); break; // miinus peruu viimeisimmän painalluksen
+    case 'uusipuu': uusiPuu(k); tallenna(); nayta(); $('mitta' + (k.puut.length - 1)).focus(); break;
+    case 'lustoja': { const p = k.puut[d.i]; const a = d.e ? 'elustoja' : 'lustoja'; p[a] = Math.max(1, Math.min(15, (p[a] ?? LUSTOJA_ENNEN) + Number(d.d))); auki.add('kair:' + p.nro); tallenna(); nayta(); break; }
+    case 'vika': { const p = k.puut[d.i]; auki.add('vika:' + p.nro); p.vika = p.vika.includes(d.v) ? p.vika.filter((v) => v !== d.v) : p.vika.concat(d.v); tallenna(); nayta(); break; }
+    case 'ymparys': tila.asetukset.ymparys = d.v === '1'; tila.koealat.forEach((x) => x.puut.forEach((p) => { if (onTyhja(p)) p.ymparys = tila.asetukset.ymparys; })); tallenna(); nayta(); break;
+    case 'varmista': {
+      if (varmistus !== d.avain) { varmistus = d.avain; nayta(); break; }
+      varmistus = null;
+      const i = d.avain.indexOf(':'), mika = i < 0 ? d.avain : d.avain.slice(0, i), arvo = d.avain.slice(i + 1);
+      if (mika === 'koeala') { const id = koeala(arvo).kuvio; tila.koealat = tila.koealat.filter((x) => x.id !== arvo); tallenna(); nayta({ nimi: 'kuvio', id }); }
+      else if (mika === 'puu') { k.puut.splice(Number(arvo), 1); tallenna(); nayta(); }
+      else if (mika === 'kaikki') { tila = { ...tyhjaTila(), asetukset: tila.asetukset }; tallenna(); nayta({ nimi: 'koti' }); }
+      break;
+    }
+    case 'vie': { const t = vientiTiedosto(); lataaTiedosto(t); $('vientiviesti').innerHTML = `<div class="ok">Tiedosto ${t.nimi} tallennetaan Lataukset-kansioon.</div>`; } break;
+    case 'jaa': {
+      const t = vientiTiedosto(), f = [new File([t.teksti], t.nimi, { type: 'text/csv' })];
+      if (navigator.canShare({ files: f })) navigator.share({ files: f, title: 'Maastomittaukset' }).catch(() => {});
+      else $('vientiviesti').innerHTML = '<div class="varoitus">Lähetys ei toimi tässä selaimessa. Tallenna tulokset puhelimeen.</div>';
+      break;
+    }
+    case 'tulosta': if (tulostuskorjaus() == null) { $('korjausviesti').scrollIntoView(); break; } paperilaji = d.v; teePaperi(); window.print(); break;
+    case 'tuo': $('tiedosto').value = ''; $('tiedosto').click(); break;
+  }
+});
+function asetaLuku(k, l, arvo) {
+  k.luku[l] = arvo ? fi(arvo) : '';
+  $('luku' + l).value = k.luku[l];
+  paivitaLuku(k);
+  if (navigator.vibrate) navigator.vibrate(15);
+}
+function paivitaLuku(k) { tallenna(); $('ppa').innerHTML = ppaTeksti(k); }
+document.addEventListener('input', (e) => {
+  const el = e.target, d = el.dataset;
+  if (el.id === 'haku') { suodatin = el.value.trim(); $('luettelo').innerHTML = luetteloHtml(); return; }
+  if (d.paperi) {
+    tila.asetukset[d.paperi] = el.value; tallenna();
+    if (d.paperi === 'testiviiva') $('korjausviesti').innerHTML = korjausViesti();
+    else $('sivumaara').textContent = `${paperinKuviot().length} kuviota, ${1 + paperinKuviot().reduce((s, id) => s + Math.ceil(((tavoite(id) || 5) + 1) / 2), 0)} sivua.`;
+    return;
+  }
+  if (d.luku) { const k = koeala(nakyma.id); k.luku[d.luku] = el.value; if (k.askeleet) k.askeleet[d.luku] = []; paivitaLuku(k); }
+  else if (d.p) {
+    const k = koeala(nakyma.id), i = Number(d.puu), p = k.puut[i];
+    p[d.p] = d.p === 'laji' ? Number(el.value) : el.value;
+    tallenna();
+    if (d.p === 'laji') { nayta(); return; }
+    $('puuhuom' + i).textContent = ''; $('apu' + i).textContent = mittaApu(p);
+    if ($('kairapu' + i)) $('kairapu' + i).textContent = kairausApu(p);
+    if ($('ekairapu' + i)) $('ekairapu' + i).textContent = kairausApu(p, true);
+  } else if (d.k) {
+    (nakyma.nimi === 'kuvio' ? kuvioTiedot(nakyma.id) : koeala(nakyma.id))[d.k] = el.value; tallenna();
+    if (d.k === 'harvennus' || d.k === 'vertailu') {
+      $('harvhuom').textContent = '';
+      kuvionKoealat(nakyma.id).forEach((k) => k.puut.forEach((p) => { if (!p.kair) p.lustoja = oletusLustoja(k); }));
+      tallenna();
+    }
+  }
+});
+// Huomautukset vasta, kun kentästä poistutaan, jotta ne eivät vilku kesken kirjoittamisen.
+document.addEventListener('focusout', (e) => {
+  const d = e.target.dataset || {};
+  if (d.puu != null && nakyma.nimi === 'koeala') { const k = koeala(nakyma.id), i = Number(d.puu); if (k?.puut[i] && $('puuhuom' + i)) $('puuhuom' + i).textContent = puuHuom(k, k.puut[i]); }
+  if ((d.k === 'harvennus' || d.k === 'vertailu') && $('harvhuom')) $('harvhuom').textContent = harvennusHuom(kuvioTiedot(nakyma.id));
+});
+// Android näppäimistön Enter siirtää seuraavaan kenttään.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+  e.preventDefault();
+  const kentat = [...document.querySelectorAll('main input')], s = kentat[kentat.indexOf(e.target) + 1];
+  if (s) s.focus(); else e.target.blur();
+});
+// Puhelimen oma takaisin-painike palaa työkalun edelliseen näkymään eikä sulje sivua.
+window.addEventListener('popstate', () => { if (nakyma.nimi !== 'koti') { history.pushState(1, ''); takaisin(); } });
+document.addEventListener('click', () => { if (history.state !== 1) history.pushState(1, ''); }, { once: true });
+window.addEventListener('resize', () => { if (nakyma.nimi === 'kartta') piirraKartta(); });
+
+/** XML voi olla vanhassa ISO-8859-1-merkistössä: merkistö luetaan tiedoston alusta. */
+async function lueTeksti(f) {
+  const b = await f.arrayBuffer();
+  const m = /encoding=["']([\w-]+)["']/.exec(new TextDecoder('latin1').decode(b.slice(0, 200)));
+  try { return new TextDecoder(m ? m[1] : 'utf-8').decode(b); } catch (e) { return new TextDecoder().decode(b); }
+}
+$('tiedosto').addEventListener('change', async (e) => {
+  const viestit = []; let onnistui = true;
+  for (const f of e.target.files) {
+    try {
+      const teksti = await lueTeksti(f), alku = teksti.replace(/^\uFEFF/, '').trimStart();
+      if (alku.startsWith('[')) {
+        const uusi = JSON.parse(alku);
+        if (!uusi.length || !uusi.every((x) => /^[\w.-]{1,20}$/.test(String(x?.id ?? '')) && [x.koealoja, x.kairauksia].every((y) => y == null || Number.isInteger(y) && y >= 0 && y <= 100))) throw new Error('ei ole mittauslista');
+        lista = uusi; localStorage.setItem(AVAIN_LISTA, JSON.stringify(lista)); viestit.push(`Ladattu mittauslista, ${lista.length} kuviota.`);
+      } else if (alku.startsWith('{')) {
+        const uusi = JSON.parse(alku);
+        if (!Array.isArray(uusi.koealat)) throw new Error('ei ole tämän työkalun varmuuskopio');
+        if (tila.koealat.length) throw new Error('ei palautettu, koska puhelimessa on jo mittauksia. Vie ja poista ne ensin');
+        tila = paivitaMuoto(uusi); viestit.push(`Palautettu ${tila.koealat.length} koealaa.`);
+      } else {
+        const m = alku.startsWith('<') ? null : tuoMaastokaynti(teksti);
+        if (m) { viestit.push(`Ladattu ${m.uusia} koealaa.${m.ohitettu ? ` ${m.ohitettu} oli jo puhelimessa, niitä ei muutettu.` : ''}`); continue; }
+        const onXml = alku.startsWith('<'), p = onXml ? luePohjaXml(teksti) : luePohjaCsv(teksti), n = Object.keys(p.kuviot).length;
+        if (!n) throw new Error('tiedostosta ei löytynyt kuvioita');
+        pohja = onXml ? p : { kuviot: { ...pohja.kuviot, ...p.kuviot } }; keskukset.clear(); paikatMuistissa.clear(); kartta.x = null; tallennaPohja();
+        const taydennetty = onXml ? taydennaHuomautuksista() : 0;
+        const rajat = Object.values(p.kuviot).filter((k) => k.renkaat?.length).length;
+        viestit.push(`Ladattu ${n} kuviota${rajat ? ` ja ${rajat} kuviorajaa kartalle` : ', ei karttaa'}.${taydennetty ? ` Harvennus tai syntytapa ${taydennetty} kuviolle.` : ''}`);
+      }
+    } catch (x) { onnistui = false; viestit.push(`${f.name}: ${x.message}.`); }
+  }
+  tallenna();
+  nayta({ nimi: 'koti' });
+  $('sisalto').insertAdjacentHTML('afterbegin', `<div class="${onnistui ? 'ok' : 'varoitus'}">${viestit.map(esc).join('<br>')}</div>`);
+});
+
+// Verkko-osoitteesta (https) avattuna sivu tallentuu puhelimeen ja toimii ilman verkkoa.
+if ('serviceWorker' in navigator && window.isSecureContext && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+document.addEventListener('teema', () => { if ($('kanvas')) piirraKartta(); });
+asetaTeema(teema(), false); // napin teksti
+lataa();
+nayta();
+</script>
+</body>
+</html>
