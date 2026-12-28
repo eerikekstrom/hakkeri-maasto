@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fi">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob: https://avoin-karttakuva.maanmittauslaitos.fi https://sentinel-cogs.s3.us-west-2.amazonaws.com; connect-src 'self' https://avoin-karttakuva.maanmittauslaitos.fi https://sentinel-cogs.s3.us-west-2.amazonaws.com; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob: https://avoin-karttakuva.maanmittauslaitos.fi https://sentinel-cogs.s3.us-west-2.amazonaws.com https://avoin.metsakeskus.fi; connect-src 'self' https://avoin-karttakuva.maanmittauslaitos.fi https://sentinel-cogs.s3.us-west-2.amazonaws.com https://avoin.metsakeskus.fi; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#191c1f">
@@ -553,10 +553,53 @@ async function satelliittiruutu(kuva, x, y, metria, koko, tulos) {
 return { SATELLIITTI_URL, KUVAKUUKAUDET, PILVIA_ENINTAAN, kuukaudenKuvat, pilvisyys, uusinPilveton, satelliittiruutu };
 })();
 
+// ---- src/kartta/latvus.mjs
+__m['src/kartta/latvus.mjs'] = (() => {
+// Latvusmalli: puuston korkeus maanpinnasta 1 metrin ruuduissa Maanmittauslaitoksen laserkeilauksesta. Tuottaja Suomen metsäkeskus, CC BY 4.0, ei avainta.
+// Rajapinta (WMS ja WFS): https://www.metsakeskus.fi/fi/metsa-ja-luontotieto/rajapinnat-ja-paikkatietoaineistot/geoserver-rajapinnat, tasot CHM_newest (uusin) ja CHM_newest_area_index (keilausvuosi alueittain).
+// Palvelu antaa korkeudet vain kuvana: harmaasävy muuttuu tasaisesti valkoisesta (0 m) mustaan (30 m), kuten palvelun oma selite kertoo. Korkeus luetaan sävystä noin 0,1–0,2 m tarkkuudella, ja yli 30 metrin latvus näkyy 30-metrisenä.
+// Tarkistus 28.12.2026 (Keski-Suomi, 836 hilaruutua): 16 metrin ruudun korkein latvus oli mediaanina 1,05 kertaa Metsäkeskuksen hilan valtapituus.
+// Kuva ei näytä keilauksen jälkeisiä hakkuita eikä kasvua.
+
+const METSAKESKUS = 'https://avoin.metsakeskus.fi';
+const LATVUS_ENINT = 30;
+/** Harmaasävy 0–255 -> korkeus m. */
+const savystaKorkeus = (savy) => LATVUS_ENINT * (255 - savy) / 255;
+
+/** Kartan värit: yksi sävy tummasta (0 m) vaaleaan (30 m), 5 metrin välein. Vain ulkoasua. */
+const LATVUSVARIT = [[14, 20, 16], [24, 52, 33], [35, 84, 49], [54, 118, 66], [96, 155, 88], [152, 194, 126], [228, 243, 204]];
+const TAULUKKO = Array.from({ length: 256 }, (_, savy) => {
+  const t = savystaKorkeus(savy) / LATVUS_ENINT * (LATVUSVARIT.length - 1), i = Math.min(LATVUSVARIT.length - 2, Math.floor(t)); return LATVUSVARIT[i].map((a, j) => Math.round(a + (LATVUSVARIT[i + 1][j] - a) * (t - i)));
+});
+const alusta = (kuva) => { const c = document.createElement('canvas'); c.width = kuva.naturalWidth ?? kuva.width; c.height = kuva.naturalHeight ?? kuva.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(kuva, 0, 0); return { c, g, d: g.getImageData(0, 0, c.width, c.height) }; };
+/** Palvelun harmaa kuva kartan väreihin. */
+function varitaLatvus(kuva) {
+  const { c, g, d } = alusta(kuva), p = d.data; for (let i = 0; i < p.length; i += 4) { const v = TAULUKKO[p[i]]; p[i] = v[0]; p[i + 1] = v[1]; p[i + 2] = v[2]; } g.putImageData(d, 0, 0); return c;
+}
+/** Kuvatiedoston harmaasävyt, rivi kerrallaan. */
+async function harmaasavyt(blob) {
+  const kuva = await createImageBitmap(blob, { colorSpaceConversion: 'none' }), p = alusta(kuva).d.data; kuva.close(); return Uint8Array.from({ length: p.length / 4 }, (_, i) => p[4 * i]);
+}
+
+/** Alueen keilausvuosi tai null. Palveluun lähtee vain 1 000 metriin pyöristetty piste. */
+async function keilausvuosi([x, y]) {
+  const [a, b] = [x, y].map((v) => Math.round(v / 1000) * 1000);
+  const d = await fetch(`${METSAKESKUS}/geoserver/v1/CHM_newest_area_index/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=v1:CHM_newest_area_index&outputFormat=application/json&srsName=EPSG:3067&propertyName=Vuosi&cql_filter=INTERSECTS(geom,POINT(${a}%20${b}))`, { credentials: 'omit' }).then((v) => (v.ok ? v.json() : null)).catch(() => null);
+  const vuodet = (d?.features ?? []).map((f) => Number(f.properties?.Vuosi)).filter((v) => v > 1990); return vuodet.length ? Math.max(...vuodet) : null;
+}
+const m = (h) => (h >= LATVUS_ENINT - 0.1 ? `yli ${LATVUS_ENINT} m` : `${Math.round(h)} m`);
+/** Teksti kartalle: korkeus napautetussa kohdassa ja korkein latvus sen ympärillä. */
+const korkeusteksti = ({ tassa, korkein, sade }) => [`Latvus ${m(tassa)}`, `Korkein ${sade} m säteellä ${m(korkein)}`];
+
+return { METSAKESKUS, LATVUS_ENINT, savystaKorkeus, LATVUSVARIT, varitaLatvus, harmaasavyt, keilausvuosi, korkeusteksti };
+})();
+
 // ---- src/kartta/taustat.mjs
 __m['src/kartta/taustat.mjs'] = (() => {
 // Taustakartat ja ilmakuvat. Kaikki haetaan ETRS-TM35FIN-ruudukossa (JHS 180), joten kuvioiden rajat osuvat kuvaan ilman muunnosta.
 // Haku vie palveluun vain karttaruudun sijainnin, ei kuvioita eikä tilan tietoja. Hakkeri tallentaa ruutuja vain Hakkeri Maastossa käyttäjän painalluksesta (varasto.mjs).
+
+const { METSAKESKUS, varitaLatvus } = __m['src/kartta/latvus.mjs'];
 
 /** JHS 180 -ruudukko: vasen yläkulma, ruudun koko px ja tarkkuus m/px tasolla z. */
 const RUUDUKKO = { x0: -548576, y0: 8388608, koko: 256, metria: (z) => 8192 / 2 ** z };
@@ -572,7 +615,9 @@ const MML_PALVELIN = 'https://avoin-karttakuva.maanmittauslaitos.fi';
 const lisaaAvain = (url, avain) => `${url}${url.includes('?') ? '&' : '?'}api-key=${encodeURIComponent(avain)}`;
 /** Karttaruudun osoite avoimessa karttakuvapalvelussa. */
 const wmts = (taso, muoto) => (z, x, y, avain) => lisaaAvain(`${MML_PALVELIN}/avoin/wmts/1.0.0/${taso}/default/ETRS-TM35FIN/${z}/${y}/${x}.${muoto}`, avain);
-const LAHDE = 'Maanmittauslaitos (CC BY 4.0)';
+const LAHDE = 'Maanmittauslaitos (CC BY 4.0)', LATVUS_PX = 512;
+/** Latvusmallin karttaruutu. png8 on häviötön, koska kuvassa on alle 256 harmaasävyä, ja kolmanneksen pienempi kuin png. */
+const latvusmalli = (z, x, y) => `${METSAKESKUS}/geoserver/v1/CHM_newest/ows?service=WMS&version=1.1.1&request=GetMap&layers=CHM_newest&styles=&srs=EPSG:3067&bbox=${ruudunRajat(z, x, y, LATVUS_PX).join(',')}&width=${LATVUS_PX}&height=${LATVUS_PX}&format=image/png8`;
 /** Tilarajojen väri kartalla. */
 const RAJAVARI = [255, 47, 208];
 
@@ -584,6 +629,7 @@ const TAUSTAT = {
   oma: { nimi: 'Oma kuva tiedostosta', tumma: true }, // droonikuva tai ostettu kuva: kuva.mjs
   maasto: { nimi: 'Maastokartta', url: wmts('maastokartta', 'png'), suurin: 13, avain: true, lahde: `Maastokartta: ${LAHDE}` },
   tausta: { nimi: 'Taustakartta', url: wmts('taustakartta', 'png'), suurin: 13, avain: true, lahde: `Taustakartta: ${LAHDE}` },
+  latvus: { nimi: 'Latvusmalli', latvus: true, url: latvusmalli, koko: LATVUS_PX, suurin: 13, varita: varitaLatvus, tumma: true, lahde: 'Latvusmalli: Suomen metsäkeskus (CC BY 4.0)' }, // 1 m/px, latvus.mjs
 };
 /**
  * Tilarajat eli kiinteistörekisterikartan rajat läpinäkyvänä päälle (CC BY 4.0, päivittyy öisin).
@@ -605,7 +651,8 @@ __m['src/kartta/mml.mjs'] = (() => {
 const { RUUDUKKO, ruudunRajat, MML_PALVELIN, lisaaAvain, wmts } = __m['src/kartta/taustat.mjs'];
 
 const ORTOT = `${MML_PALVELIN}/ortokuvat-ja-korkeusmallit`, VARIKUVA = 'ortokuva_vari';
-const AVAINOHJE = 'https://www.maanmittauslaitos.fi/rajapinnat/api-avaimen-ohje', TUNNUSSIVU = 'https://omatili.maanmittauslaitos.fi/user/new/avoimet-rajapintapalvelut';
+const AVAINOHJE = 'https://www.maanmittauslaitos.fi/rajapinnat/api-avaimen-ohje';
+const TUNNUSSIVU = 'https://omatili.maanmittauslaitos.fi/user/new/avoimet-rajapintapalvelut';
 const LAHDE = 'Ortokuva: Maanmittauslaitos (CC BY 4.0)', WMS_PX = 1024, ODOTUS_MS = 20000;
 /** Avoimen ortokuvan tarkin taso, 1 m/px. */
 const AVOIN_TASO = 13;
@@ -662,7 +709,7 @@ function ilmakuvakerrokset({ tarkin = AVOIN_TASO, wms: taso = null, vuodet = [],
 /** Tarkkuus maastossa, m kuvapistettä kohti. */
 const tarkkuus = ({ tarkin, wms: taso }) => Math.max(0.5, Math.min(RUUDUKKO.metria(tarkin), taso ? 0.5 : Infinity));
 
-return { AVAINOHJE, AVOIN_TASO, tutkiAvain, kuvausvuodet, ilmakuvakerrokset, tarkkuus };
+return { AVAINOHJE, TUNNUSSIVU, AVOIN_TASO, tutkiAvain, kuvausvuodet, ilmakuvakerrokset, tarkkuus };
 })();
 
 // ---- src/kartta/varasto.mjs
@@ -688,7 +735,7 @@ function alueenRuudut(lahteet, [x1, y1, x2, y2]) {
   return ruudut;
 }
 
-/** Varasto tai null, jos selain ei salli tallennusta. tiedot = {pvm, tavuja, alue, mml} tai null, ja se on luettu, kun lupaus valmis täyttyy. */
+/** Varasto tai null, jos selain ei salli tallennusta. tiedot = {pvm, tavuja, alue, mml, latvus} tai null, ja se on luettu, kun lupaus valmis täyttyy. */
 function luoVarasto() {
   if (!globalThis.caches || !globalThis.isSecureContext) return null;
   const auki = caches.open(NIMI).catch(() => null);
@@ -697,25 +744,26 @@ function luoVarasto() {
     hae: async (tunnus) => { const osuma = await (await auki)?.match(osoite(tunnus)); return osuma ? osuma.blob() : null; },
     /**
      * Hakee ja tallentaa ruudut. Jo tallennetut korvataan uusilla. Palauttaa {puuttuu, tavuja}.
+     * Latvusmalli tulee eri palvelusta: jos se ei vastaa, muut kartat tallentuvat silti, ja kenttä latvus jää pois tiedoista.
      * Virhe, jos avain ei kelpaa, verkkoa ei ole tai laitteen muisti on täynnä. Aiemmin tallennetut ruudut säilyvät silloinkin.
      */
     async tallenna(ruudut, avain, tiedot, edistyy = () => {}) {
       const c = await auki; if (!c) throw new Error('Selain ei salli karttojen tallennusta.');
-      let i = 0, valmiita = 0, puuttuu = 0, tavuja = 0, virhe = null, perakkain = 0;
+      let i = 0, valmiita = 0, puuttuu = 0, tavuja = 0, virhe = null, perakkain = 0, latvusvirheita = 0; const latvusPoikki = () => latvusvirheita >= 3;
       const yksi = async ({ tunnus, z, x, y, lahde }) => {
-        for (let n = 1; n <= YRITYKSIA && !virhe; n++) {
+        for (let n = 1; n <= YRITYKSIA && !virhe && !(lahde.latvus && latvusPoikki()); n++) {
           const r = await fetch(lahde.url(z, x, y, avain), { credentials: 'omit' }).catch(() => null);
-          if (r?.status === 401 || r?.status === 403) { virhe = new Error('Maanmittauslaitoksen avain ei kelpaa.'); return; }
+          if (!lahde.latvus && (r?.status === 401 || r?.status === 403)) { virhe = new Error('Maanmittauslaitoksen avain ei kelpaa.'); return; }
           const b = r?.ok ? await r.blob().catch(() => null) : null;
           if (b?.type.startsWith('image/')) { await c.put(osoite(tunnus), new Response(b)).catch(() => { virhe = new Error('Puhelimen muisti ei riitä karttojen tallennukseen.'); }); tavuja += b.size; perakkain = 0; return; }
-          if (r?.status === 404 || r?.status === 400) break; // ruutua ei ole
+          if ([400, 401, 403, 404].includes(r?.status)) break; // ruutua ei ole tai palvelu ei anna sitä
           await new Promise((ok) => { setTimeout(ok, n * ODOTUS_MS); });
         }
-        puuttuu++; if (++perakkain >= 3 * RINNAN && !virhe) virhe = new Error('Yhteys Maanmittauslaitokseen katkesi. Yritä uudelleen paremmalla verkolla.');
+        puuttuu++; if (lahde.latvus) { latvusvirheita++; return; } if (++perakkain >= 3 * RINNAN && !virhe) virhe = new Error('Yhteys Maanmittauslaitokseen katkesi. Yritä uudelleen paremmalla verkolla.');
       };
       await Promise.all(Array.from({ length: RINNAN }, async () => { while (i < ruudut.length && !virhe) { await yksi(ruudut[i++]); edistyy(Math.floor(100 * ++valmiita / ruudut.length)); } }));
       if (virhe) throw virhe;
-      v.tiedot = { ...tiedot, tavuja, puuttuu }; await c.put(osoite(TIEDOT), new Response(JSON.stringify(v.tiedot))); return { puuttuu, tavuja };
+      v.tiedot = { ...tiedot, tavuja, puuttuu }; if (latvusPoikki()) delete v.tiedot.latvus; await c.put(osoite(TIEDOT), new Response(JSON.stringify(v.tiedot))); return { puuttuu, tavuja };
     },
     async tyhjenna() { const c = await auki; if (c) for (const k of await c.keys()) await c.delete(k); v.tiedot = null; },
   };
@@ -739,10 +787,12 @@ const { TAUSTAT, KIINTEISTORAJAT, RUUDUKKO } = __m['src/kartta/taustat.mjs'];
 const { uusinPilveton, satelliittiruutu } = __m['src/kartta/satelliitti.mjs'];
 const { avaaOmaKuva, kuvaruutu } = __m['src/kartta/kuva.mjs'];
 const { alueenRuudut } = __m['src/kartta/varasto.mjs'];
+const { keilausvuosi, harmaasavyt, savystaKorkeus, korkeusteksti, LATVUSVARIT, LATVUS_ENINT } = __m['src/kartta/latvus.mjs'];
 const { tutkiAvain, kuvausvuodet, ilmakuvakerrokset, tarkkuus, AVOIN_TASO, AVAINOHJE, TUNNUSSIVU } = __m['src/kartta/mml.mjs'];
 
 const MUISTISSA = 700; // muistissa pidettävien ruutujen koko, yksikkö 256 x 256 px (noin 0,25 Mt)
 const RINNAN = 8, VIIVE_MS = 200, YRITYKSIA = 4, UUDELLEEN_MS = 700, TAUKO_MS = 20000; // hakuja yhtä aikaa, odotus näkymän pysähtymiseen, yrityksiä ruutua kohti peräkkäin, tauko ennen uutta yritystä ja ennen uutta kierrosta (OMAT RAJAT)
+const LATVUS_SADE = 10; // m, kuinka läheltä napautettua kohtaa korkein latvus haetaan (OMA RAJA): puhelimella ei osu yksittäiseen latvukseen
 const TALLENNE = 'hakkeri-kartta'; // yhteinen kaikille työkaluille ja niiden versioille: tausta ja oma MML-avain. Chrome ja Edge pitävät koneelta avattujen tiedostojen muistin yhteisenä, joten avain löytyy myös uuden nimisestä tiedostosta
 const paivays = (p) => p.split('-').reverse().map(Number).join('.'); // 2026-07-05 -> 5.7.2026
 const lueAsetus = () => { try { return JSON.parse(localStorage.getItem(TALLENNE) ?? '{}') ?? {}; } catch { return {}; } };
@@ -768,9 +818,10 @@ function vahvista(kuva, vari) {
  * @param rulla 'aina' = hiiren rulla suurentaa, 'ctrl' = vain Ctrl pohjassa (sivulla, jota vieritetään)
  * @param varasto laitteeseen tallennetut kartat (varasto.mjs) tai null: tallennettu ruutu luetaan aina ensin sieltä
  * @param alareuna () -> px: näkymän alareunaa peittävän paneelin korkeus, jotta lähdemerkintä jää näkyviin
+ * @param mittaaLatvus () -> true, kun napautus saa näyttää latvusmallin korkeuden (ei esimerkiksi piirron aikana)
  * @param varalla kartat ilman avainta (kapsi.mjs) tai null: silloin kartat vaativat avaimen, eikä niitä korvata toisella lähteellä
  */
-function luoKartta({ canvas, piirra = () => {}, napautus = () => {}, raahaus = null, liike = null, rulla = 'ctrl', varalla = null, varasto = null, alareuna = () => 0 }) {
+function luoKartta({ canvas, piirra = () => {}, napautus = () => {}, raahaus = null, liike = null, rulla = 'ctrl', varalla = null, varasto = null, alareuna = () => 0, mittaaLatvus = () => true }) {
   const g = canvas.getContext('2d'), muisti = new Map(), kuuntelijat = new Set(); let pyynto = 0, virheita = 0, onnistui = false, karttavika = false, maalaus = 0, ajastin = 0, nakyma = '', lataa = false, latausajastin = 0, haussa = 0; const jono = [], epaonnistui = new Map();
   const omat = lueAsetus(), avain = omat.avain ?? ''; let omia = 0;
   const taustat = varalla ? { ...TAUSTAT, ilmakuva: varalla.ilmakuva } : TAUSTAT, muistettu = !varalla && omat.tausta === 'ilmakuva' ? 'mml_ilmakuva' : omat.tausta;
@@ -816,12 +867,12 @@ function luoKartta({ canvas, piirra = () => {}, napautus = () => {}, raahaus = n
       k.piirra();
     },
     vaihdaVarit(on) { if (k.oma) { k.oma.vaihda = on; k.oma.tunnus = `oma-${++omia}`; k.piirra(); } },
-    /** Tallentaa alueen ilmakuvan, maastokartan, taustakartan ja tilarajat laitteeseen. Palauttaa {puuttuu, tavuja}. */
+    /** Tallentaa alueen ilmakuvan, maastokartan, taustakartan, tilarajat ja latvusmallin laitteeseen. Palauttaa {puuttuu, tavuja}. */
     async tallennaKartat(alue, edistyy) {
       if (!varasto) throw new Error('Kartat voi tallentaa vain verkko-osoitteesta avatussa työkalussa.'); if (!k.avain) throw new Error('Syötä ensin Maanmittauslaitoksen avain.');
       const keski = [(alue[0] + alue[2]) / 2, (alue[1] + alue[3]) / 2], mml = { ...await tutkiAvain(k.avain, keski), vuodet: await kuvausvuodet(k.avain, keski), vuosi: null }; mml.tarkin = Math.min(14, mml.tarkin); // 0,5 m riittää, seuraava taso nelinkertaistaisi haut
-      const kerros = (id, l) => ({ ...l, nimi: `mml-${id}` }), ruudut = alueenRuudut([...ilmakuvakerrokset(mml), kerros('maasto', TAUSTAT.maasto), kerros('tausta', TAUSTAT.tausta), kerros('rajat', KIINTEISTORAJAT)], alue);
-      const tulos = await varasto.tallenna(ruudut, k.avain, { pvm: tanaan(), alue, mml }, edistyy); k.mml = null; muisti.clear(); epaonnistui.clear(); valmistele(); k.piirra(); return tulos;
+      const kerros = (id, l) => ({ ...l, nimi: `mml-${id}` }), ruudut = alueenRuudut([...ilmakuvakerrokset(mml), kerros('maasto', TAUSTAT.maasto), kerros('tausta', TAUSTAT.tausta), kerros('rajat', KIINTEISTORAJAT), { ...TAUSTAT.latvus, nimi: 'latvus' }], alue), latvus = await keilausvuosi(keski);
+      const tulos = await varasto.tallenna(ruudut, k.avain, { pvm: tanaan(), alue, mml, latvus }, edistyy); savyt.clear(); k.mml = null; muisti.clear(); epaonnistui.clear(); valmistele(); k.piirra(); return tulos;
     },
     kuuntele(f) { kuuntelijat.add(f); f(tilateksti()); },
   };
@@ -831,11 +882,36 @@ function luoKartta({ canvas, piirra = () => {}, napautus = () => {}, raahaus = n
   const latausnakyy = () => { const on = haussa + jono.length > 0; if (on && !lataa && !latausajastin) latausajastin = setTimeout(() => { latausajastin = 0; if (haussa + jono.length) { lataa = true; julkaise(); } }, 1000); if (!on) { clearTimeout(latausajastin); latausajastin = 0; if (lataa) { lataa = false; julkaise(); } } };
   const tanaan = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
+  const savyt = new Map(); let latvuspaikka = null, latvusvuosi = null;
   let haku = 0, vuosipaikka = null, rajavirheita = 0, rajatAukesivat = false, rajavika = '';
   /** Valitun taustan tiedot, jotka pitää hakea ennen piirtoa tai kertoa käyttäjälle. */
   function valmistele() {
-    const t = taustat[k.tausta]; if (t.satelliitti) haeSatelliitti(); else if (!avattavissa(k.tausta)) kerro('Tämä kartta tarvitsee Maanmittauslaitoksen API-avaimen.'); else if (t.ilmakuva) haeIlmakuva(); else if (k.tausta === 'oma') kerroOma();
+    const t = taustat[k.tausta]; if (t.satelliitti) haeSatelliitti(); else if (!avattavissa(k.tausta)) kerro('Tämä kartta tarvitsee Maanmittauslaitoksen API-avaimen.'); else if (t.ilmakuva) haeIlmakuva(); else if (t.latvus) haeLatvusvuosi(); else if (k.tausta === 'oma') kerroOma();
     if (varalla && (k.tausta === 'ilmakuva' || k.tausta === 'oma') && !k.varallaPvm) { k.varallaPvm = '…'; varalla.paivitys().then((x) => { k.varallaPvm = x; julkaise(); k.piirra(); }); }
+  }
+  /** Latvusmallin keilausvuosi näkymän keskeltä. Vuosi vaihtelee alueittain, joten se haetaan uudelleen, kun kartta on siirtynyt. */
+  async function haeLatvusvuosi() {
+    if (!k.s) return; const p = [k.x, k.y], oma = ++haku; latvuspaikka = p; if (!latvusvuosi) kerro('Latvusmalli');
+    await varasto?.valmis; const vuosi = await keilausvuosi(p) ?? varasto?.tiedot?.latvus ?? null; if (oma !== haku) return; latvusvuosi = vuosi;
+    kerro(`Latvusmalli, laserkeilaus ${vuosi ?? '(vuosi ei selvinnyt)'}, tarkkuus 1 m. Myöhempi kasvu ja hakkuut eivät näy. Napauta karttaa, niin näet korkeuden.`); k.piirra();
+  }
+  const latvusVanhentunut = () => latvuspaikka && Math.hypot(k.x - latvuspaikka[0], k.y - latvuspaikka[1]) > 3000;
+  /** Latvusmallin karttaruudun harmaasävyt varastosta tai verkosta. Sama ruutu luetaan kerran. */
+  function latvusruutu(x, y) {
+    const l = TAUSTAT.latvus, z = l.suurin, tunnus = `latvus/${z}/${x}/${y}`; if (savyt.size > 12) savyt.clear();
+    if (!savyt.has(tunnus)) savyt.set(tunnus, (async () => harmaasavyt(await varasto?.hae(tunnus).catch(() => null) ?? await fetch(l.url(z, x, y), { credentials: 'omit' }).then((v) => { if (!v.ok) throw new Error('Latvusmalli ei auennut.'); return v.blob(); })))().catch((e) => { savyt.delete(tunnus); throw e; }));
+    return savyt.get(tunnus);
+  }
+  /** Korkeus pisteessä ja korkein latvus LATVUS_SADE metrin säteellä. */
+  async function mittaaKorkeus(p) {
+    const l = TAUSTAT.latvus, m = RUUDUKKO.metria(l.suurin), n = l.koko, oma = { p, teksti: null }; k.korkeus = oma; k.piirra();
+    try {
+      const [i0, j0] = [Math.floor((p[0] - RUUDUKKO.x0) / m), Math.floor((RUUDUKKO.y0 - p[1]) / m)], r = Math.round(LATVUS_SADE / m), pisteet = []; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r) pisteet.push([i0 + i, j0 + j]);
+      const kuvat = new Map(await Promise.all([...new Set(pisteet.map(([i, j]) => `${Math.floor(i / n)}/${Math.floor(j / n)}`))].map(async (a) => [a, await latvusruutu(...a.split('/').map(Number))])));
+      const korkeus = ([i, j]) => savystaKorkeus(kuvat.get(`${Math.floor(i / n)}/${Math.floor(j / n)}`)[(j % n) * n + (i % n)]);
+      oma.teksti = korkeusteksti({ tassa: korkeus([i0, j0]), korkein: Math.max(...pisteet.map(korkeus)), sade: LATVUS_SADE });
+    } catch { oma.teksti = ['Korkeutta ei saatu', 'Tarkista verkkoyhteys']; }
+    if (k.korkeus === oma) k.piirra();
   }
   const kerroOma = () => { const o = k.oma; kerro(o ? [`Oma kuva ${o.nimi}, tarkkuus ${o.metria < 1 ? `${(100 * o.metria).toLocaleString('fi-FI', { maximumFractionDigits: 0 })} cm` : `${o.metria.toLocaleString('fi-FI', { maximumFractionDigits: 1 })} m`}${o.pvm ? `, tiedosto tehty ${paivays(o.pvm)}` : ''}.`, ...o.huom].join(' ') : 'Valitse kuvatiedosto (GeoTIFF).'); };
   const kerroIlmakuva = () => { const m = k.mml, v = m.vuosi ?? m.vuodet[0]?.vuosi; kerro(`Ilmakuva ${v ?? '(kuvausvuosi ei selvinnyt)'}, tarkkuus ${tarkkuus(m).toLocaleString('fi-FI')} m`); };
@@ -883,7 +959,7 @@ function luoKartta({ canvas, piirra = () => {}, napautus = () => {}, raahaus = n
       lahde.piirra(RUUDUKKO.x0 + x * n * m, RUUDUKKO.y0 - y * n * m, m, n, d.data).then(() => { c.getContext('2d').putImageData(d, 0, 0); r.kuva = c; valmis(); }).catch(virhe);
     } : () => {
       const kuva = new Image();
-      kuva.onload = () => { r.kuva = lahde.vari ? vahvista(kuva, lahde.vari) : kuva; valmis(); }; kuva.onerror = virhe;
+      kuva.onload = () => { r.kuva = lahde.vari ? vahvista(kuva, lahde.vari) : lahde.varita ? lahde.varita(kuva) : kuva; valmis(); }; kuva.onerror = virhe; if (lahde.varita) kuva.crossOrigin = 'anonymous';
       if (varasto) varasto.hae(avain).catch(() => null).then((tallennettu) => { if (r.peruttu) return; if (!tallennettu) { kuva.src = lahde.url(z, x, y, k.avain); return; } const u = URL.createObjectURL(tallennettu); kuva.addEventListener('load', () => URL.revokeObjectURL(u)); kuva.src = u; });
       else kuva.src = lahde.url(z, x, y, k.avain);
       r.keskeyta = () => { kuva.onload = kuva.onerror = null; kuva.src = ''; };
@@ -905,6 +981,7 @@ function luoKartta({ canvas, piirra = () => {}, napautus = () => {}, raahaus = n
     if (t.satelliitti) return k.kuva ? [{ ...t, nimi: `satelliitti-${k.kuva.pvm}`, lahde: `${t.lahde}, ${paivays(k.kuva.pvm)}`, piirra: (...a) => satelliittiruutu(k.kuva, ...a) }] : [];
     if (t.ilmakuva) return mml; if (k.tausta === 'ilmakuva') return vanha;
     if (k.tausta === 'oma') { const o = k.oma; return [...(k.avain ? mml : vanha), ...(o ? [{ nimi: o.tunnus, lahde: `Oma kuva: ${o.nimi}`, suurin: Math.max(0, Math.ceil(Math.log2(8192 / o.metria))), piirra: (...a) => kuvaruutu(o, ...a) }] : [])]; }
+    if (t.latvus) return [{ ...t, nimi: 'latvus', lahde: `${t.lahde}${latvusvuosi ? `, keilattu ${latvusvuosi}` : ''}` }];
     if (t.avain) return k.avain ? [{ ...t, nimi: `mml-${k.tausta}` }] : varalla ? [{ ...varalla[k.tausta], nimi: k.tausta }] : [];
     return [];
   }
@@ -928,20 +1005,36 @@ function luoKartta({ canvas, piirra = () => {}, napautus = () => {}, raahaus = n
     }
   }
 
+  /** Latvusmallin väriasteikko lähdemerkinnän yläpuolelle. */
+  function piirraAsteikko(y) {
+    const w = 150, x = 12, vari = g.createLinearGradient(x, 0, x + w, 0); LATVUSVARIT.forEach((v, i) => vari.addColorStop(i / (LATVUSVARIT.length - 1), `rgb(${v.join(',')})`));
+    g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(0, y - 34, w + 44, 34); g.fillStyle = vari; g.fillRect(x, y - 29, w, 10); g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1; g.strokeRect(x - 0.5, y - 29.5, w + 1, 11);
+    g.fillStyle = '#fff'; g.font = '11px system-ui, Roboto, sans-serif'; g.textBaseline = 'bottom'; g.textAlign = 'center'; for (const h of [0, 10, 20, LATVUS_ENINT]) g.fillText(h === LATVUS_ENINT ? `${h} m` : h, x + w * h / LATVUS_ENINT, y - 3); g.textAlign = 'left';
+  }
+  /** Napautetun kohdan korkeus: rengas (säde, jolta korkein latvus on haettu) ja teksti sen vieressä. */
+  function piirraKorkeus() {
+    const x = k.X(k.korkeus.p[0]), y = k.Y(k.korkeus.p[1]), W = canvas.clientWidth, r = Math.max(5, LATVUS_SADE * k.s), [a, b] = k.korkeus.teksti; if (x < 0 || x > W || y < 0 || y > canvas.clientHeight) return;
+    for (const [v, w] of [['#000', 4], ['#fff', 2]]) { g.strokeStyle = v; g.lineWidth = w; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); } g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill();
+    g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = '700 15px system-ui, Roboto, sans-serif'; const wa = g.measureText(a).width; g.font = '13px system-ui, Roboto, sans-serif'; const w = Math.max(wa, g.measureText(b).width) + 18;
+    const vx = Math.max(4, Math.min(W - w - 4, x - w / 2)), vy = y - r - 52 > 70 ? y - r - 52 : y + r + 8; g.fillStyle = 'rgba(0,0,0,.82)'; g.beginPath(); g.roundRect(vx, vy, w, 44, 6); g.fill();
+    g.fillStyle = '#fff'; g.font = '700 15px system-ui, Roboto, sans-serif'; g.fillText(a, vx + 9, vy + 14); g.font = '13px system-ui, Roboto, sans-serif'; g.fillText(b, vx + 9, vy + 32);
+  }
+
   function maalaa() {
     const W = canvas.clientWidth, H = canvas.clientHeight, dpr = window.devicePixelRatio || 1;
     if (!W || !H || !k.s) return;
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
     canvas.dataset.nakyma = [k.x, k.y, k.s].join(' '); // selaintestille
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    if (!valmisteltu) { valmisteltu = true; valmistele(); } else if (taustat[k.tausta].ilmakuva && !o.size && vuosiVanhentunut()) haeVuodet();
+    if (!valmisteltu) { valmisteltu = true; valmistele(); } else if (taustat[k.tausta].ilmakuva && !o.size && vuosiVanhentunut()) haeVuodet(); else if (taustat[k.tausta].latvus && !o.size && latvusVanhentunut()) haeLatvusvuosi();
     const alla = kerrokset(), rajat = rajakerros(); maalaus++; for (const t of alla) maalaaTausta(t); if (rajat) maalaaTausta(rajat);
-    siivoa(); g.save(); piirra(g, k); g.restore();
+    siivoa(); g.save(); piirra(g, k); g.restore(); if (taustat[k.tausta].latvus && k.korkeus?.teksti) piirraKorkeus();
     const lahteet = [...alla.map((t) => t.lahde), k.s > 0.1 && rajat?.lahde].filter(Boolean);
     if (lahteet.length) {
       g.font = '11px system-ui, Roboto, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'bottom';
       const w = Math.min(W, Math.max(...lahteet.map((x) => g.measureText(x).width)) + 10), h = 14 * lahteet.length + 3, H2 = H - alareuna(); // vasen alakulma: suurennuspainikkeet ovat oikealla
       g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, H2 - h, w, h); g.fillStyle = '#fff'; lahteet.forEach((x, i) => g.fillText(x, 5, H2 - 2 - 14 * (lahteet.length - 1 - i)));
+      if (taustat[k.tausta].latvus) piirraAsteikko(H2 - h);
     }
   }
 
@@ -965,7 +1058,7 @@ function luoKartta({ canvas, piirra = () => {}, napautus = () => {}, raahaus = n
   const pois = (e, peruttu) => {
     if (!o.delete(e.pointerId) || o.size) return;
     const p = k.piste(...kohta(e)); if (oma) { oma = false; raahaus.ylos(p, e, peruttu || matka <= 6); if (matka > 6) return; }
-    if (!peruttu && matka <= 12) napautus(p, e);
+    if (!peruttu && matka <= 12) { if (taustat[k.tausta].latvus && mittaaLatvus()) mittaaKorkeus(p); napautus(p, e); }
   };
   canvas.addEventListener('pointerup', (e) => pois(e, false)); canvas.addEventListener('pointercancel', (e) => pois(e, true));
   canvas.addEventListener('wheel', (e) => { if (rulla === 'ctrl' && !e.ctrlKey) return; e.preventDefault(); k.suurenna(Math.exp(-Math.max(-150, Math.min(150, e.deltaY)) / 400), ...kohta(e)); }, { passive: false });
@@ -1032,7 +1125,7 @@ return { luoKartta, luoTaustavalinta };
    Vienti: yksi maastokaynti-tiedosto, jossa taulut koealat, havainnot ja kuviot_maasto ovat peräkkäin
    (CSV: UTF-8, puolipiste, desimaalipilkku). Sama tiedosto luetaan Hakkeri Suunnitelmaan ja takaisin puhelimeen. */
 
-const VERSIO = '1.1', KOONTI = '28.12.2026 klo 20.46'.replace(/^__.*/, 'ei tiedossa'); // KOONTI: kokoaja lisää päivän ja kellonajan
+const VERSIO = '1.2', KOONTI = '28.12.2026 klo 20.57'.replace(/^__.*/, 'ei tiedossa'); // KOONTI: kokoaja lisää päivän ja kellonajan
 /** Tiedostoon liitetty erillinen aineisto (rakenna-oma.mjs): {tunnus, ilmoitus, kuviot, koealat}. Oma tunnus pitää sen erossa saman laitteen oikeista mittauksista. */
 const AINEISTO = JSON.parse(document.getElementById('pohja-aineisto')?.textContent ?? 'null');
 const LIITE = AINEISTO ? `_${AINEISTO.tunnus}` : '';
@@ -1485,7 +1578,7 @@ function naytaTallennus() {
   const t = varasto?.tiedot, alue = kartanRajat(Object.keys(pohja.kuviot)), kattaa = t && alue && t.alue[0] <= alue[0] && t.alue[1] <= alue[1] && t.alue[2] >= alue[2] && t.alue[3] >= alue[3];
   const html = `<h3>Kartat ilman verkkoa</h3>${!varasto ? '<p class="pieni">Kartat voi tallentaa puhelimeen vain, kun työkalu on avattu verkko-osoitteesta.</p>'
     : tallennus.endsWith('%') ? `<p>${tallennus}</p><p class="pieni">Pidä sivu auki, kunnes tallennus on valmis.</p>`
-      : `${tallennus ? `<p class="huomaa">${esc(tallennus)}</p>` : ''}<p class="pieni">${!t ? 'Ei tallennettu. Tee tämä wifissä ennen metsää.' : `Tallennettu ${t.pvm.split('-').reverse().map(Number).join('.')}, ${fi(t.tavuja / 1e6, 0)} Mt: ilmakuva${t.mml.vuodet[0] ? ` ${t.mml.vuodet[0].vuosi}` : ''}, maastokartta, taustakartta ja tilarajat.${t.puuttuu ? ` ${t.puuttuu} karttaruutua jäi puuttumaan.` : ''}${alue && !kattaa ? ' <b>Alue ei kata nykyistä suunnitelmaa.</b>' : ''}`}</p>${
+      : `${tallennus ? `<p class="huomaa">${esc(tallennus)}</p>` : ''}<p class="pieni">${!t ? 'Ei tallennettu. Tee tämä wifissä ennen metsää.' : `Tallennettu ${t.pvm.split('-').reverse().map(Number).join('.')}, ${fi(t.tavuja / 1e6, 0)} Mt: ilmakuva${t.mml.vuodet[0] ? ` ${t.mml.vuodet[0].vuosi}` : ''}, ${'latvus' in t ? `maastokartta, taustakartta, tilarajat ja latvusmalli${t.latvus ? ` ${t.latvus}` : ''}.` : 'maastokartta, taustakartta ja tilarajat. <b>Latvusmalli puuttuu: päivitä tallennetut kartat.</b>'}${t.puuttuu ? ` ${t.puuttuu} karttaruutua jäi puuttumaan.` : ''}${alue && !kattaa ? ' <b>Alue ei kata nykyistä suunnitelmaa.</b>' : ''}`}</p>${
         !kartta.avain ? '<p class="pieni">Syötä ensin Maanmittauslaitoksen avain yllä.</p>' : !alue ? '<p class="pieni">Lataa ensin metsäsuunnitelma, niin työkalu tietää alueen.</p>' : nappi('tallennakartat', t ? 'Päivitä tallennetut kartat' : 'Tallenna kartat puhelimeen', {}, t ? '' : 'paa')}${t ? varmistusnappi('kartat', 'Poista tallennetut kartat') : ''}`}`;
   if (tallennusosa.dataset.t !== html) { tallennusosa.innerHTML = html; tallennusosa.dataset.t = html; }
 }
@@ -1522,7 +1615,7 @@ function piirraKuviot(g, k) {
     if (kuvionKoealat(id).length) taytto(vari('--k-mitattu'), 0.45); else if (tila.kuviot[id]?.hakkuu === 'paate') taytto(vari('--k-hakattu'), 0.45); else if (!tausta) taytto(vari('--k-tyhja'));
     if (tausta) { viiva(tumma ? '#000a' : '#fffc', 4); viiva(tumma ? '#fff' : '#1b2a1f', 1.6); } else viiva(vari('--k-raja'), 1.5);
   }
-  if (k.valittu && idt.includes(k.valittu)) { polku(k.valittu); taytto(vari('--k-valittu'), 0.35); if (tausta) viiva('#000a', 7); viiva(tausta && !tumma ? '#b45309' : vari('--k-valittu-r'), 4); }
+  if (k.valittu && idt.includes(k.valittu)) { polku(k.valittu); taytto(vari('--k-valittu'), 0.2); if (tausta) viiva('#000a', 7); viiva(tausta && !tumma ? '#b45309' : vari('--k-valittu-r'), 4); }
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const teksti = (t, x, y, v) => { g.lineWidth = 4; g.strokeStyle = halo; g.strokeText(t, x, y); g.fillStyle = v; g.fillText(t, x, y); };
   g.font = '700 17px system-ui, Roboto, sans-serif';
