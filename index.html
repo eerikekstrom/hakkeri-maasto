@@ -1125,7 +1125,7 @@ return { luoKartta, luoTaustavalinta };
    Vienti: yksi maastokaynti-tiedosto, jossa taulut koealat, havainnot ja kuviot_maasto ovat peräkkäin
    (CSV: UTF-8, puolipiste, desimaalipilkku). Sama tiedosto luetaan Hakkeri Suunnitelmaan ja takaisin puhelimeen. */
 
-const VERSIO = '1.2', KOONTI = '28.12.2026 klo 20.57'.replace(/^__.*/, 'ei tiedossa'); // KOONTI: kokoaja lisää päivän ja kellonajan
+const VERSIO = '1.0', KOONTI = '28.12.2026 klo 21.20'.replace(/^__.*/, 'ei tiedossa'); // KOONTI: kokoaja lisää päivän ja kellonajan
 /** Tiedostoon liitetty erillinen aineisto (rakenna-oma.mjs): {tunnus, ilmoitus, kuviot, koealat}. Oma tunnus pitää sen erossa saman laitteen oikeista mittauksista. */
 const AINEISTO = JSON.parse(document.getElementById('pohja-aineisto')?.textContent ?? 'null');
 const LIITE = AINEISTO ? `_${AINEISTO.tunnus}` : '';
@@ -1991,7 +1991,8 @@ function ohjesivuHtml(idt, k) {
       <li>Kävele kartan numeron kohdalle. Älä siirrä paikkaa. Lomakkeen koealan numero on sama kuin kartan numero.</li>
       <li>Relaskooppi, kerroin 1: puu 1, rajapuu ½. Epävarma puu luetaan, jos etäisyys (m) on enintään puolet läpimitasta (cm).</li>
       <li>Mittaa keskipistettä lähimmät 2–5 puuta 1,3 m:n korkeudelta kuoren päältä.</li>
-      <li>Vika: L laho, V lenko, H haara, K kuollut.</li></ol>
+      <li>Selvästi vikainen puu luetaan lajiin Leppä tai muu. Mittaa sellaisen läpimitta ja pituus vähintään kerran kuviolla.</li>
+      <li>Vika: L laho, V lenko, H haara, K kuollut. Merkintä on vain tiedoksi.</li></ol>
     <h2>Kairaus</h2><ol>
       <li>Kairaa mitatuista puista koealan keskipisteen puolelta, 1,3 m:n korkeudelta, kohtisuoraan runkoa vastaan.</li>
       <li>Aseta tuore lastu asteikon kaistalle heti: kuoren sisäreuna nollaan, ydin oikealle.</li>
