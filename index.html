@@ -1130,7 +1130,7 @@ return { luoKartta, luoTaustavalinta };
    Vienti: yksi maastokaynti-tiedosto, jossa taulut koealat, havainnot ja kuviot_maasto ovat peräkkäin
    (CSV: UTF-8, puolipiste, desimaalipilkku). Sama tiedosto luetaan Hakkeri Suunnitelmaan ja takaisin puhelimeen. */
 
-const VERSIO = '1.002', KOONTI = '31.12.2026 klo 15.23'.replace(/^__.*/, 'ei tiedossa'); // KOONTI: kokoaja lisää päivän ja kellonajan
+const VERSIO = '1.003', KOONTI = '31.12.2026 klo 15.41'.replace(/^__.*/, 'ei tiedossa'); // KOONTI: kokoaja lisää päivän ja kellonajan
 /** Tiedostoon liitetty erillinen aineisto (rakenna-oma.mjs): {tunnus, ilmoitus, kuviot, koealat}. Oma tunnus pitää sen erossa saman laitteen oikeista mittauksista. */
 const AINEISTO = JSON.parse(document.getElementById('pohja-aineisto')?.textContent ?? 'null');
 const LIITE = AINEISTO ? `_${AINEISTO.tunnus}` : '';
@@ -1279,9 +1279,20 @@ const listaValmis = (id) => tila.kuviot[id]?.hakkuu === 'paate' || kuvionKoealat
 const mitatutKoealat = (id) => kuvionKoealat(id).filter((k) => k.valmis && onLukemia(k));
 /** Onko kuvio mitattu: tavoitemäärä koealoja on valmiina tai mittaaja on merkinnyt mittauksen riittäväksi. Vasta silloin ennakkoarvio näytetään, jotta se ei ohjaa mittausta (omistaja 28.12.2026). */
 const kuvioMitattu = (id) => { const n = mitatutKoealat(id).length; return n > 0 && (tila.kuviot[id]?.riittaa || n >= (tavoite(id) || 1)); };
+/** Pohjapinta-alalla painotettu mediaaniläpimitta, sama kuin Hakkeri Analyysissa (src/laskuri/maasto.mjs, mediaaniD). Mitatut puut ovat keskipistettä lähimmät, joten ne edustavat runkolukua ja paino on d². */
+function mediaaniD(dt) {
+  const s = [...dt].sort((a, b) => a - b), W = s.reduce((x, d) => x + d * d, 0);
+  let kum = 0, ed = null;
+  for (const d of s) {
+    const kesk = (kum + d * d / 2) / W;
+    if (kesk >= 0.5) return ed ? ed.d + (d - ed.d) * (0.5 - ed.kesk) / (kesk - ed.kesk) : d;
+    ed = { kesk, d }; kum += d * d;
+  }
+  return null;
+}
 /**
  * Mitattu kuvio puulajeittain, suuntaa antava: {laji: {g, d, h, nd, nh, lustot: [{vuosia, mm, n}]}}. g on koealojen keskiarvo. Läpimitta, pituus ja luston leveys (mm/v)
- * ovat kuvion kaikkien mittausten keskiarvoja riippumatta siitä, montako niitä on milläkin koealalla (omistaja 31.12.2026). Lopulliset luvut laskee Hakkeri Suunnitelma.
+ * lasketaan kuvion kaikista mittauksista riippumatta siitä, montako niitä on milläkin koealalla. Läpimitta on painotettu, muut tavallisia keskiarvoja (omistaja 31.12.2026). Lopulliset luvut laskee Hakkeri Suunnitelma.
  */
 function mitattuPuusto(id) {
   const ka = mitatutKoealat(id), tulos = {}, keski = (x) => (x.length ? x.reduce((s, v) => s + v, 0) / x.length : null);
@@ -1289,7 +1300,7 @@ function mitattuPuusto(id) {
     const g = ka.reduce((s, k) => s + (luku(k.luku[l]) || 0) * k.kerroin, 0) / ka.length, puut = ka.flatMap(oikeatPuut).filter((p) => p.laji == l);
     const d = puut.map(lapimitta).filter((x) => x != null), h = puut.map((p) => luku(p.h)).filter((x) => x != null), jaksot = new Map();
     for (const p of puut) for (const [mm, v] of [[luku(p.kair), p.lustoja], [luku(p.kair2), p.lustoja2]]) if (mm > 0 && v > 0) jaksot.set(v, [...(jaksot.get(v) ?? []), mm / v]);
-    if (g || d.length || h.length || jaksot.size) tulos[l] = { g, d: keski(d), h: keski(h), nd: d.length, nh: h.length, lustot: [...jaksot].sort((a, b) => a[0] - b[0]).map(([vuosia, x]) => ({ vuosia, mm: keski(x), n: x.length })) };
+    if (g || d.length || h.length || jaksot.size) tulos[l] = { g, d: mediaaniD(d), h: keski(h), nd: d.length, nh: h.length, lustot: [...jaksot].sort((a, b) => a[0] - b[0]).map(([vuosia, x]) => ({ vuosia, mm: keski(x), n: x.length })) };
   }
   return tulos;
 }
@@ -1300,7 +1311,7 @@ function keskiarvotHtml(id) {
   const solu = (x, kpl) => `<td>${fi(x, 1) || '–'}${kpl ? `<span class="vanha">${kpl} kpl</span>` : ''}</td>`, lustot = lajit.flatMap((l) => m[l].lustot.map((x) => `<tr><td>${LAJIT[l]}, viimeiset ${x.vuosia} v</td><td>${fi(x.mm, 2)}<span class="vanha">${x.n} kpl</span></td></tr>`)).join('');
   return `<h2>Keskiarvot nyt</h2><div class="kortti" id="keskiarvot"><table><tr><th></th><th>PPA</th><th>Läpim. cm</th><th>Pituus m</th></tr>${lajit.map((l) => `<tr><td>${LAJIT[l]}</td>${solu(m[l].g)}${solu(m[l].d, m[l].nd)}${solu(m[l].h, m[l].nh)}</tr>`).join('')}</table>
     ${lustot ? `<table><tr><th>Luston leveys</th><th>mm/v</th></tr>${lustot}</table>` : ''}
-    <p class="pieni">Suuntaa antava. PPA on ${n === 1 ? 'yhden valmiin koealan luku' : `${n} valmiin koealan keskiarvo`}. Muut ovat kuvion kaikkien mittausten keskiarvoja. Vientiin menee jokainen mittaus erikseen.</p></div>`;
+    <p class="pieni">Suuntaa antava. PPA on ${n === 1 ? 'yhden valmiin koealan luku' : `${n} valmiin koealan keskiarvo`}. Muut lasketaan kuvion kaikista mittauksista. Läpimitta on pohjapinta-alalla painotettu, joten paksut puut painavat enemmän ja luku on suurempi kuin tavallinen keskiarvo. Vientiin menee jokainen mittaus erikseen.</p></div>`;
 }
 /**
  * Suositus lisämittauksista (omistaja 31.12.2026: neuvo, ei este). Tarvittava määrä = (hajonta / tavoite)². OMA SÄÄNTÖ:
@@ -1797,7 +1808,7 @@ function vertailuHtml(id) {
   const yhtA = summa(v.ositteet), yhtM = summa(Object.values(m)), ero = yhtA ? Math.round(100 * (yhtM / yhtA - 1)) : null;
   return `<table id="vertailu"><tr><th></th><th>PPA</th><th>Läpim. cm</th><th>Pituus m</th></tr>${lajit.map((l) => `<tr><th colspan="4" style="text-align:left">${LAJIT[l]}</th></tr>${rivi('Ennakkoarvio', arvio(l))}${rivi('Mitattu', m[l] || {}, 'yht')}`).join('')}
     <tr><th colspan="4" style="text-align:left">Yhteensä</th></tr>${rivi('Ennakkoarvio', { g: yhtA })}${rivi('Mitattu', { g: yhtM }, 'yht')}</table>
-    <p class="pieni">${v.ositteet.length ? 'Ennakkoarvio on suunnitelmasta' : 'Suunnitelmassa ei ole puustotietoja'}${v.pvm ? ` (${pvmFi(v.pvm)})` : ''}.${ero == null ? '' : ` Mitattu pohjapinta-ala on ${ero === 0 ? 'sama' : `${Math.abs(ero)} % ${ero > 0 ? 'suurempi' : 'pienempi'}`}.`} Suunnitelman läpimitta on pohjapinta-alalla painotettu, joten se on yleensä hieman suurempi kuin mittausten keskiarvo. Arvio ei ole oikea vastaus: jos ero on suuri, tarkista mittaus, mutta älä korjaa lukuja arvion suuntaan.</p>`;
+    <p class="pieni">${v.ositteet.length ? 'Ennakkoarvio on suunnitelmasta' : 'Suunnitelmassa ei ole puustotietoja'}${v.pvm ? ` (${pvmFi(v.pvm)})` : ''}.${ero == null ? '' : ` Mitattu pohjapinta-ala on ${ero === 0 ? 'sama' : `${Math.abs(ero)} % ${ero > 0 ? 'suurempi' : 'pienempi'}`}.`} Molemmat läpimitat on painotettu pohjapinta-alalla. Mitattu pituus on tavallinen keskiarvo, joten se on yleensä hieman pienempi kuin suunnitelman pituus. Arvio ei ole oikea vastaus: jos ero on suuri, tarkista mittaus, mutta älä korjaa lukuja arvion suuntaan.</p>`;
 }
 function nKuvio() {
   const id = nakyma.id, t = kuvioTiedot(id), v = vanha(id), ka = kuvionKoealat(id);
@@ -1895,14 +1906,14 @@ function mittauksetHtml(k) {
   for (const p of k.puut) if (p.osa === 'k' && onTyhja(p) && !p.lajiValittu) p.laji = mittausLajit(k)[0];
   const muu = mittausLajit(k).length < 5 ? nappi('avaa', '+ Muu puulaji', { v: 'mlajit' }) : '';
   return `<h2><span class="nro">2</span>Läpimitat, cm</h2>
-    <p class="pieni">1,3 metrin korkeudelta kuoren päältä, oletus ${MITTAUKSIA} puuta. Vähempikin riittää.</p>
+    <p class="pieni"><b>Mittaa koealan keskipistettä lähimmät puut, älä valitse komeimpia.</b> 1,3 metrin korkeudelta kuoren päältä, oletus ${MITTAUKSIA} puuta. Vähempikin riittää.</p>
     <div class="kytkin">${nappi('ymparys', 'Läpimitta', { v: 0 }, tila.asetukset.ymparys ? '' : 'on')}${nappi('ymparys', 'Ympärysmitta', { v: 1 }, tila.asetukset.ymparys ? 'on' : '')}</div>
     <div class="kortti">${ryhmaHtml(k, 'd')}${muu}<div class="apu" id="neuvo-d">${neuvo(k, 'd')}</div></div>
     <h2><span class="nro">3</span>Pituudet, m</h2>
-    <p class="pieni">Oletus ${MITTAUKSIA} puuta. Puiden ei tarvitse olla samoja kuin läpimitoissa.</p>
+    <p class="pieni"><b>Keskipistettä lähimmät puut.</b> Oletus ${MITTAUKSIA} puuta. Puiden ei tarvitse olla samoja kuin läpimitoissa.</p>
     <div class="kortti">${ryhmaHtml(k, 'h')}${muu}<div class="apu" id="neuvo-h">${neuvo(k, 'h')}</div></div>
     <h2><span class="nro">4</span>Kairaukset</h2>
-    <p class="pieni">Oletus ${KAIRAUKSIA} puu, vapaaehtoinen. Mittaa uloimmasta täydestä lustosta ydintä kohti, lustot yhteensä. Pitempi jakso sisältää lyhyemmän. Älä kirjaa kairatun puun läpimittaa enää kohtaan 2.</p>
+    <p class="pieni"><b>Kairaa valitun puulajin puu, joka on lähimpänä keskipistettä.</b> Oletus ${KAIRAUKSIA}, vapaaehtoinen. Mittaa uloimmasta täydestä lustosta ydintä kohti, lustot yhteensä. Pitempi jakso sisältää lyhyemmän. Älä kirjaa kairatun puun läpimittaa enää kohtaan 2.</p>
     ${ryhma(k, 'k').map((p, i) => kairausHtml(k, p, i)).join('')}
     <div class="apu" id="neuvo-k">${neuvo(k, 'k')}</div>${nappi('uusikairaus', '+ Lisää kairaus', {}, 'iso')}`;
 }
@@ -1967,7 +1978,7 @@ function nOhje() {
     <p>2. Relaskooppi: täysi kierros, +1 jokaisesta hahlon täyttävästä puusta. Rajapuusta puolikas (+½), mikä on sama kuin joka toinen rajapuu.</p>
     <p>3. Läpimitat: oletuksena ${MITTAUKSIA} puuta. Sitten pituudet: oletuksena ${MITTAUKSIA} puuta, joiden ei tarvitse olla samoja. Lopuksi kairaus: oletuksena ${KAIRAUKSIA} puu, mutta senkin voi jättää väliin. Jos lukuja on vähemmän, lasketaan niistä, jotka on kirjattu.</p>
     <p>Ota puut, jotka ovat lähimpänä koealan keskipistettä, äläkä valitse komeimpia. Muuten keskiläpimitta ja arvo tulevat liian suuriksi.</p>
-    <p>Kuvion keskiarvo lasketaan kaikista kuvion mittauksista. Koeala, jolla on enemmän mittauksia, painaa siksi enemmän: mittaa joka koealalla suunnilleen yhtä monta puuta.</p>
+    <p>Kuvion keskiluvut lasketaan kaikista kuvion mittauksista. Läpimitassa paksut puut painavat enemmän, samoin kuin Hakkeri Analyysissa. Koeala, jolla on enemmän mittauksia, painaa siksi enemmän: mittaa joka koealalla suunnilleen yhtä monta puuta.</p>
     <p>4. Paina Tallenna koeala ja jatka seuraavaan.</p>
     <p>Kuvion ja koealan sivulla näkyy suositus, jos koealoja tai mittauksia tarvitaan lisää. Se lasketaan mittausten hajonnasta, eikä se estä jatkamista.</p>
     <p>Koealoja ${KOEALOJA} kuviota kohden, ellei mittauslistassa ole muuta määrää. Alle ${fi(KOEALOJA * KOEALAN_ALA, 2)} hehtaarin kuviolle tulee niin monta kuin mahtuu vierekkäin, vähintään ${KOEALOJA_VAH}.</p>
