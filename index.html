@@ -129,8 +129,8 @@
     #paperi .vieri { display: flex; gap: 4mm; align-items: flex-start; } #paperi svg { display: block; flex: none; max-width: none; }
     #paperi table { border-collapse: collapse; width: 100%; } #paperi th, #paperi td { border: .2mm solid #000; padding: .6mm 1mm; text-align: left; font-size: 8.5pt; color: #000; font-weight: 400; } #paperi th { font-size: 8pt; font-weight: 700; }
     #paperi .tiivis td, #paperi .tiivis th { padding: .1mm 1mm; font-size: 7.5pt; }
-    #paperi .puut td, #paperi .ppa td { height: 7.4mm; } #paperi .puut { width: 88mm; } #paperi .puut :is(th, td):first-child { width: 9mm; }
-    #paperi .ppa { width: 98mm; } #paperi .ppa :is(th, td):first-child { width: 25mm; } #paperi .ppa :is(th, td):last-child { width: 14mm; }
+    #paperi .puut td, #paperi .ppa td { height: 7.4mm; } #paperi .puut { width: 108mm; table-layout: fixed; } #paperi .puut tr:first-child th:first-child { width: 6mm; }
+    #paperi .ppa { width: 78mm; } #paperi .ppa :is(th, td):first-child { width: 25mm; } #paperi .ppa :is(th, td):last-child { width: 14mm; }
     .huomrivi { white-space: nowrap; overflow: hidden; }
     .kaira { display: flex; align-items: flex-end; margin-top: 7mm; } .kairatieto { width: 40mm; flex: none; font-size: 8pt; line-height: 1.55; } .asteikko { font-family: Arial, sans-serif; overflow: visible; }
     .ruutu { display: inline-block; width: 3mm; height: 3mm; border: .25mm solid #000; vertical-align: -.4mm; } .ruutu.on { background: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -1130,7 +1130,7 @@ return { luoKartta, luoTaustavalinta };
    Vienti: yksi maastokaynti-tiedosto, jossa taulut koealat, havainnot ja kuviot_maasto ovat peräkkäin
    (CSV: UTF-8, puolipiste, desimaalipilkku). Sama tiedosto luetaan Hakkeri Suunnitelmaan ja takaisin puhelimeen. */
 
-const VERSIO = '1.003', KOONTI = '31.12.2026 klo 15.41'.replace(/^__.*/, 'ei tiedossa'); // KOONTI: kokoaja lisää päivän ja kellonajan
+const VERSIO = '1.004', KOONTI = '31.12.2026 klo 15.50'.replace(/^__.*/, 'ei tiedossa'); // KOONTI: kokoaja lisää päivän ja kellonajan
 /** Tiedostoon liitetty erillinen aineisto (rakenna-oma.mjs): {tunnus, ilmoitus, kuviot, koealat}. Oma tunnus pitää sen erossa saman laitteen oikeista mittauksista. */
 const AINEISTO = JSON.parse(document.getElementById('pohja-aineisto')?.textContent ?? 'null');
 const LIITE = AINEISTO ? `_${AINEISTO.tunnus}` : '';
@@ -1141,7 +1141,7 @@ const KASVUPAIKAT = { 1: 'Lehto', 2: 'Lehtomainen (OMT)', 3: 'Tuore (MT)', 4: 'K
 const KEHITYSLUOKAT = { A0: 'aukea', S0: 'siemenpuusto', T1: 'pieni taimikko', T2: 'varttunut taimikko', Y1: 'ylispuustoinen taimikko', '02': 'nuori kasvatusmetsä', '03': 'varttunut kasvatusmetsä', '04': 'uudistuskypsä', '05': 'suojuspuusto', ER: 'eri-ikäinen' };
 const SYNTYTAVAT = ['istutettu', 'kylvetty', 'luontainen'];
 const KYSY_SYNTYTAPA = [1, 2, 3];       // hieskoivu ja leppä ovat aina luontaisia (omistaja 26.12.2026), niitä ei kysytä
-const MITTAUKSIA = 5;                    // läpimittoja ja pituuksia koealalla oletuksena (omistaja 31.12.2026). Vajaa määrä ei ole virhe: lasketaan niistä, jotka on kirjattu
+const PAIKKOJA = 6;                      // läpimitta- ja pituuskenttiä jokaiselle puulajille, jolla on koealalla PPA-lukema (omistaja 31.12.2026). Vajaa määrä ei ole virhe
 const KAIRAUKSIA = 1;                    // kairattuja puita koealalla oletuksena, vapaaehtoinen (omistaja 31.12.2026)
 const JAKSOT = [5, 10];                  // kairauksen jaksot: viimeiset 5 ja viimeiset 10 vuotta, pitempi sisältää lyhyemmän (omistaja 31.12.2026)
 const GPS_AIKA = 90000;                  // sijaintia tarkennetaan näin kauan koealan aloituksesta, ms
@@ -1317,38 +1317,44 @@ function keskiarvotHtml(id) {
  * Suositus lisämittauksista (omistaja 31.12.2026: neuvo, ei este). Tarvittava määrä = (hajonta / tavoite)². OMA SÄÄNTÖ:
  * hajonta on kuvion mittausten hajonta, johon on sekoitettu oletushajonta (hajonta %, paino mittauksina), koska muutaman mittauksen hajonta voi näyttää sattumalta pieneltä.
  * Koealojen oletus 28 %: Haara ja Korhonen 2004, taulukko 9, otantavirhe 11,3 % keskimäärin 6,2 koealalla. Läpimitan, pituuden ja lustojen oletushajonnat ovat arvioita.
- * kerroin: tavoite suhteessa asetukseen. Läpimitta ja pituus puolet, koska niitä on helppo mitata lisää. Kairaukset kaksinkertainen, koska kasvukerroin lasketaan yhdessä kasvumallin kanssa.
+ * Tavoite on sama kaikille mittauksille, oletus 10 % (omistaja 31.12.2026).
  */
-const TARKKUUS = { g: { nimi: 'Koealat', hajonta: 28, paino: 2, kerroin: 1 }, d: { nimi: 'Läpimitat', hajonta: 20, paino: 4, kerroin: 0.5, koealalla: MITTAUKSIA }, h: { nimi: 'Pituudet', hajonta: 10, paino: 4, kerroin: 0.5, koealalla: MITTAUKSIA }, k: { nimi: 'Kairaukset', hajonta: 50, paino: 4, kerroin: 2, koealalla: KAIRAUKSIA } };
-/** Kuvion runsain puulaji koealojen mukaan. Läpimittojen, pituuksien ja kairausten suositus lasketaan siitä. */
+const TARKKUUS = { g: { nimi: 'Koealat', hajonta: 28, paino: 2 }, d: { nimi: 'Läpimitat', hajonta: 20, paino: 4 }, h: { nimi: 'Pituudet', hajonta: 10, paino: 4 }, k: { nimi: 'Kairaukset', hajonta: 50, paino: 4 } };
+/** Kuvion runsain puulaji koealojen mukaan. Kairausten suositus lasketaan siitä. */
 const paalaji = (id) => { const g = (l) => kuvionKoealat(id).reduce((s, k) => s + (luku(k.luku[l]) || 0), 0); return Object.keys(LAJIT).reduce((a, b) => (g(b) > g(a) ? b : a)); };
-/** {n, kv = keskivirhe %, lisaa = suositeltu lisämäärä kuviolle} tai null, jos mittauksia ei ole. k = koeala, jota mitataan parhaillaan. */
-function riittavyys(id, osa, k = null) {
-  const t = TARKKUUS[osa], ka = kuvionKoealat(id), l = paalaji(id), puut = (y) => oikeatPuut(y).filter((p) => p.laji == l);
-  const arvot = (y) => (osa === 'd' ? puut(y).map(lapimitta) : osa === 'h' ? puut(y).map((p) => luku(p.h)) : puut(y).map((p) => (luku(p.kair) > 0 ? luku(p.kair) / p.lustoja : luku(p.kair2) > 0 ? luku(p.kair2) / p.lustoja2 : null))).filter((x) => x > 0);
-  const x = osa === 'g' ? mitatutKoealat(id).map(ppa) : ka.flatMap(arvot), n = x.length, keski = x.reduce((s, v) => s + v, 0) / n;
-  if (!n || !(keski > 0)) return null;
-  const cv2 = n > 1 ? 1e4 * x.reduce((s, v) => s + (v - keski) ** 2, 0) / (n - 1) / keski ** 2 : 0, hajonta = Math.sqrt((t.paino * t.hajonta ** 2 + (n - 1) * cv2) / (t.paino + n - 1));
-  const tarve = Math.ceil((hajonta / (tila.asetukset.tavoite_kv * t.kerroin)) ** 2 - 1e-9), tavoiteltu = tavoite(id), kv = hajonta / Math.sqrt(n);
-  if (osa === 'g') { const raja = Math.max(tavoiteltu, mahtuu(id)); return { n, kv, lisaa: Math.max(0, (n < tavoiteltu ? tavoiteltu : Math.min(tarve, raja)) - n), kesken: n < tavoiteltu, taynna: n >= raja && tarve > n }; }
-  // Vielä tekemättömiltä koealoilta ja kesken olevalta koealalta odotetaan oletusmäärä
-  const tulossa = t.koealalla * Math.max(0, tavoiteltu - ka.length) + (k ? Math.max(0, t.koealalla - arvot(k).length) : 0);
-  return { n, kv, lisaa: Math.max(0, tarve - n - tulossa), kesken: tulossa > 0 };
+/** Puulajit, joilla on kuviolla PPA-lukema, runsain ensin. Läpimittojen ja pituuksien suositus lasketaan jokaiselle erikseen. */
+const kuvionLajit = (id) => { const g = (l) => kuvionKoealat(id).reduce((s, k) => s + (luku(k.luku[l]) || 0), 0); return Object.keys(LAJIT).filter((l) => g(l) > 0).sort((a, b) => g(b) - g(a)); };
+/** {n, kv = keskivirhe % (null, jos mittauksia ei ole), lisaa = kuviolta puuttuva määrä, tarve} tai null, jos koealoja tai kairauksia ei ole. */
+function riittavyys(id, osa, l = paalaji(id)) {
+  const t = TARKKUUS[osa], x = osa === 'g' ? mitatutKoealat(id).map(ppa) : kuvionKoealat(id).flatMap((y) => arvot(y, osa, l)), n = x.length, keski = n ? x.reduce((s, v) => s + v, 0) / n : 0;
+  if (n ? !(keski > 0) : osa === 'g' || osa === 'k') return null;
+  const cv2 = n > 1 ? 1e4 * x.reduce((s, v) => s + (v - keski) ** 2, 0) / (n - 1) / keski ** 2 : 0, hajonta = Math.sqrt((t.paino * t.hajonta ** 2 + Math.max(0, n - 1) * cv2) / (t.paino + Math.max(0, n - 1)));
+  const tarve = Math.ceil((hajonta / tila.asetukset.tavoite_kv) ** 2 - 1e-9), tavoiteltu = tavoite(id), kv = n ? hajonta / Math.sqrt(n) : null;
+  if (osa === 'g') { const raja = Math.max(tavoiteltu, mahtuu(id)); return { n, kv, tarve, lisaa: Math.max(0, (n < tavoiteltu ? tavoiteltu : Math.min(tarve, raja)) - n), kesken: n < tavoiteltu, taynna: n >= raja && tarve > n }; }
+  return { n, kv, tarve, lisaa: Math.max(0, tarve - n) };
 }
-/** Koealan ryhmän neuvo. Ennen kolmatta mittausta ei neuvota, ja kairaus on vapaaehtoinen: neuvo tulee vasta, kun kuviolta on kairattu. */
+/** Koealan puulajin l läpimitat (d), pituudet (h) tai lustojen leveydet vuodessa (k). */
+function arvot(y, osa, l) {
+  return oikeatPuut(y).filter((p) => p.laji == l).map((p) => (osa === 'd' ? lapimitta(p) : osa === 'h' ? luku(p.h) : luku(p.kair) > 0 ? luku(p.kair) / p.lustoja : luku(p.kair2) > 0 ? luku(p.kair2) / p.lustoja2 : null)).filter((x) => x > 0);
+}
+/** Koealan ryhmän neuvo: kuviolta puuttuva määrä jaetaan tasan tälle ja vielä tekemättömille koealoille. Ennen kolmatta mittausta ei neuvota, ja kairaus on vapaaehtoinen: neuvo tulee vasta, kun kuviolta on kairattu. */
 function neuvo(k, osa) {
-  const x = riittavyys(k.kuvio, osa, k);
-  if (!x || (osa !== 'k' && x.n < 3)) return '';
-  const nimi = { d: ['läpimitta', 'läpimittaa', 'Läpimittoja'], h: ['pituus', 'pituutta', 'Pituuksia'], k: ['kairaus', 'kairausta', 'Kairauksia'] }[osa];
-  return x.lisaa ? `Suositus: ${x.lisaa > 10 ? 'yli 10' : x.lisaa} ${nimi[x.lisaa === 1 ? 0 : 1]} lisää tältä kuviolta (${LAJIT[paalaji(k.kuvio)].toLowerCase()}).` : x.kesken ? '' : `${nimi[2]} on kuviolla riittävästi.`;
+  const id = k.kuvio, jaljella = Math.max(1, tavoite(id) - kuvionKoealat(id).filter((y) => y.id !== k.id).length), nimi = { d: ['läpimitta', 'läpimittaa'], h: ['pituus', 'pituutta'], k: ['kairaus', 'kairausta'] }[osa];
+  const osat = (osa === 'k' ? [paalaji(id)] : kuvionLajit(id)).filter((l) => osa === 'k' || luku(k.luku[l]) > 0).map((l) => {
+    const x = riittavyys(id, osa, l), taalla = arvot(k, osa, l).length;
+    if (!x || (osa !== 'k' && x.n < 3)) return null;
+    const lisaa = Math.max(0, Math.ceil((x.tarve - (x.n - taalla)) / jaljella) - taalla);
+    return lisaa ? `${lisaa > 10 ? 'yli 10' : lisaa} ${nimi[lisaa === 1 ? 0 : 1]} (${LAJIT[l].toLowerCase()})` : null;
+  }).filter(Boolean);
+  return osat.length ? `Suositus: tältä koealalta vielä ${osat.join(' ja ')}, tavoite ±${fi(tila.asetukset.tavoite_kv)} %.` : '';
 }
 function riittavyysHtml(id) {
-  const n = mitatutKoealat(id).length, rivit = Object.keys(TARKKUUS).map((osa) => [osa, riittavyys(id, osa)]).filter(([, x]) => x), g = riittavyys(id, 'g');
+  const n = mitatutKoealat(id).length, g = riittavyys(id, 'g');
   if (!n || !g) return '';
-  const muut = rivit.filter(([osa, x]) => osa !== 'g' && x.lisaa);
-  return `<div class="kortti" id="riittavyys"><p><b>${g.lisaa ? `Suositus: ${g.kesken ? 'vähintään ' : ''}${g.lisaa > 10 ? 'yli 10' : g.lisaa} ${g.lisaa === 1 ? 'koeala' : 'koealaa'} lisää.` : muut.length ? 'Koealoja on riittävästi, mutta mittauksia kannattaa lisätä.' : 'Mittauksia on riittävästi.'}</b></p>${g.taynna ? '<p class="pieni">Kuvio on pieni: useampi koeala menisi päällekkäin ja lukisi samat puut uudelleen.</p>' : ''}
-    <table><tr><th></th><th>Tehty</th><th>Keskivirhe</th><th>Lisää</th></tr>${rivit.map(([osa, x]) => `<tr><td>${TARKKUUS[osa].nimi}</td><td>${x.n}</td><td>±${fi(x.kv, 0)} %</td><td>${x.lisaa ? (x.lisaa > 10 ? 'yli 10' : x.lisaa) : x.kesken ? 'oletus riittää' : 'riittää'}</td></tr>`).join('')}</table>
-    <details><summary>Miten suositus lasketaan</summary><p class="pieni">Tavoite on ${fi(tila.asetukset.tavoite_kv)} %:n keskivirhe pohjapinta-alalle, puolet siitä läpimitoille ja pituuksille ja kaksinkertainen kairauksille. Tavoitteen voi muuttaa asetuksissa. Vähillä mittauksilla laskussa on mukana tavanomainen hajonta, koska pari samanlaista lukua voi olla sattumaa. Läpimitat, pituudet ja kairaukset lasketaan runsaimmasta puulajista (${LAJIT[paalaji(id)].toLowerCase()}).</p>
+  const lajit = kuvionLajit(id), muut = [...['d', 'h'].flatMap((osa) => lajit.map((l) => [osa, l])), ['k', paalaji(id)]].map(([osa, l]) => [`${TARKKUUS[osa].nimi}, ${LAJIT[l].toLowerCase()}`, riittavyys(id, osa, l)]).filter(([, x]) => x);
+  return `<div class="kortti" id="riittavyys"><p><b>${g.lisaa ? `Suositus: ${g.kesken ? 'vähintään ' : ''}${g.lisaa > 10 ? 'yli 10' : g.lisaa} ${g.lisaa === 1 ? 'koeala' : 'koealaa'} lisää.` : muut.some(([, x]) => x.lisaa) ? 'Koealoja on tarpeeksi, mutta mittauksia kannattaa lisätä.' : `Tavoite ±${fi(tila.asetukset.tavoite_kv)} % täyttyy.`}</b></p>${g.taynna ? '<p class="pieni">Kuvio on pieni: useampi koeala menisi päällekkäin ja lukisi samat puut uudelleen.</p>' : ''}
+    <table><tr><th></th><th>Tehty</th><th>Keskivirhe</th><th>Puuttuu</th></tr>${[[TARKKUUS.g.nimi, g], ...muut].map(([nimi, x]) => `<tr><td>${nimi}</td><td>${x.n}</td><td>${x.kv == null ? '–' : `±${fi(x.kv, 0)} %`}</td><td>${x.lisaa}</td></tr>`).join('')}</table>
+    <details><summary>Miten suositus lasketaan</summary><p class="pieni">Tavoite on ${fi(tila.asetukset.tavoite_kv)} %:n keskivirhe kaikille mittauksille. Sen voi muuttaa asetuksissa. Puuttuu-sarake kertoo, montako mittausta kuviolta tarvitaan vielä. Vähillä mittauksilla laskussa on mukana tavanomainen hajonta, koska pari samanlaista lukua voi olla sattumaa. Läpimitat ja pituudet lasketaan puulajeittain, kairaukset runsaimmasta puulajista. Kairaus on vapaaehtoinen.</p>
     <p class="pieni">Suositus on neuvo, ei este. Se ei paljasta virhettä, joka toistuu joka koealalla.</p></details></div>`;
 }
 /** Järjestelmälliset koealapaikat: kuvio jaetaan n:ään suunnilleen yhtä suureen osaan ja paikka on osan keskellä.
@@ -1786,8 +1792,8 @@ function nAsetukset() {
     <p class="pieni">Metsäsuunnitelma XML-tiedostona, mittauslista JSON-tiedostona tai aiemmin viety maastokäynti. Puhelimessa jo olevat mittaukset säilyvät.</p>
     <h2>Kairauksen jaksot</h2><div class="rivi"><div><label for="jakso0">Lyhyempi, vuotta</label><input id="jakso0" data-jakso="0" inputmode="numeric" autocomplete="off" value="${tila.asetukset.jaksot[0]}"></div><div><label for="jakso1">Pitempi, vuotta</label><input id="jakso1" data-jakso="1" inputmode="numeric" autocomplete="off" value="${tila.asetukset.jaksot[1]}"></div></div>
     <div class="huomaa" id="jaksohuom"></div><p class="pieni">Oletus uusille kairauksille. Pitempi jakso sisältää lyhyemmän. Yksittäisen puun vuodet voi muuttaa koealalla.</p>
-    <h2>Tavoitetarkkuus</h2><label for="tavoitekv">Pohjapinta-alan keskivirhe enintään, %</label><input id="tavoitekv" data-tavoitekv="1" inputmode="decimal" autocomplete="off" value="${fi(tila.asetukset.tavoite_kv)}">
-    <p class="pieni">Oletus 10. Suositus lisämittauksista lasketaan tästä. Puolet pienempi keskivirhe vaatii nelinkertaisen määrän koealoja.</p>
+    <h2>Tavoitetarkkuus</h2><label for="tavoitekv">Keskivirhe enintään, %</label><input id="tavoitekv" data-tavoitekv="1" inputmode="decimal" autocomplete="off" value="${fi(tila.asetukset.tavoite_kv)}">
+    <p class="pieni">Oletus 10, sama kaikille mittauksille. Suositus lisämittauksista lasketaan tästä. Puolet pienempi keskivirhe vaatii nelinkertaisen määrän mittauksia.</p>
     <h2>Tyhjennys</h2>${varmistusnappi('kaikki', 'Poista kaikki mittaukset')}
     <p class="pieni">Tee tämä vasta, kun tulokset ovat varmasti tallessa muualla. Hakkeri Maasto ${VERSIO}, koottu ${KOONTI}.</p>`];
 }
@@ -1851,11 +1857,10 @@ const KENTAT = { d: { f: 'mitta', nimi: 'läpimitta', yks: 'cm' }, h: { f: 'h', 
 const mittaApu = (p) => (p?.ymparys && lapimitta(p) != null ? `= ${fi(lapimitta(p))} cm` : '');
 /** Yksi lukukenttä. p = null on vielä tyhjä kenttä: rivi syntyy, kun siihen kirjoitetaan. */
 const lukukentta = (osa, l, i, p) => `<div><input id="${osa}-${l}-${i}" data-m="${osa}" data-laji="${l}" data-nro="${p?.nro ?? ''}" inputmode="decimal" autocomplete="off" aria-label="${LAJIT[l]}, ${osa === 'd' && (p ?? tila.asetukset).ymparys ? 'ympärysmitta' : KENTAT[osa].nimi} ${i + 1}" value="${esc(p?.[KENTAT[osa].f] ?? '')}"><div class="apu">${osa === 'd' ? mittaApu(p) : ''}</div></div>`;
-/** Läpimitat tai pituudet puulajeittain. Runsaimmalla puulajilla on valmiina kenttiä oletusmäärään asti, muilla yksi. Uusi kenttä tulee, kun viimeinen täytetään. */
+/** Läpimitat tai pituudet puulajeittain. Jokaisella puulajilla, jolla on PPA-lukema, on 6 kenttää, muilla yksi. Uusi kenttä tulee, kun viimeinen täytetään. */
 function ryhmaHtml(k, osa) {
-  const yht = ryhma(k, osa).length;
   return mittausLajit(k).map((l, j) => {
-    const p = ryhma(k, osa, l), tyhjia = Math.max(1, j ? 1 : MITTAUKSIA - yht);
+    const p = ryhma(k, osa, l), tyhjia = Math.max(1, j && !(luku(k.luku[l]) > 0) ? 1 : PAIKKOJA - p.length);
     return `<div class="mryhma"><b>${LAJIT[l]}</b><div class="luvut">${[...p, ...Array(tyhjia).fill(null)].map((x, i) => lukukentta(osa, l, i, x)).join('')}</div><div class="huomaa" id="huom-${osa}-${l}">${ryhmaHuom(k, osa, l)}</div></div>`;
   }).join('');
 }
@@ -1906,11 +1911,11 @@ function mittauksetHtml(k) {
   for (const p of k.puut) if (p.osa === 'k' && onTyhja(p) && !p.lajiValittu) p.laji = mittausLajit(k)[0];
   const muu = mittausLajit(k).length < 5 ? nappi('avaa', '+ Muu puulaji', { v: 'mlajit' }) : '';
   return `<h2><span class="nro">2</span>Läpimitat, cm</h2>
-    <p class="pieni"><b>Mittaa koealan keskipistettä lähimmät puut, älä valitse komeimpia.</b> 1,3 metrin korkeudelta kuoren päältä, oletus ${MITTAUKSIA} puuta. Vähempikin riittää.</p>
+    <p class="pieni"><b>Mittaa koealan keskipistettä lähimmät puut, älä valitse komeimpia.</b> 1,3 metrin korkeudelta kuoren päältä, ${PAIKKOJA} paikkaa jokaiselle puulajille, jolla on PPA-lukema. Vähemmänkin voi kirjata.</p>
     <div class="kytkin">${nappi('ymparys', 'Läpimitta', { v: 0 }, tila.asetukset.ymparys ? '' : 'on')}${nappi('ymparys', 'Ympärysmitta', { v: 1 }, tila.asetukset.ymparys ? 'on' : '')}</div>
     <div class="kortti">${ryhmaHtml(k, 'd')}${muu}<div class="apu" id="neuvo-d">${neuvo(k, 'd')}</div></div>
     <h2><span class="nro">3</span>Pituudet, m</h2>
-    <p class="pieni"><b>Keskipistettä lähimmät puut.</b> Oletus ${MITTAUKSIA} puuta. Puiden ei tarvitse olla samoja kuin läpimitoissa.</p>
+    <p class="pieni"><b>Keskipistettä lähimmät puut.</b> ${PAIKKOJA} paikkaa jokaiselle puulajille, jolla on PPA-lukema. Vähemmänkin voi kirjata. Puiden ei tarvitse olla samoja kuin läpimitoissa.</p>
     <div class="kortti">${ryhmaHtml(k, 'h')}${muu}<div class="apu" id="neuvo-h">${neuvo(k, 'h')}</div></div>
     <h2><span class="nro">4</span>Kairaukset</h2>
     <p class="pieni"><b>Kairaa valitun puulajin puu, joka on lähimpänä keskipistettä.</b> Oletus ${KAIRAUKSIA}, vapaaehtoinen. Mittaa uloimmasta täydestä lustosta ydintä kohti, lustot yhteensä. Pitempi jakso sisältää lyhyemmän. Älä kirjaa kairatun puun läpimittaa enää kohtaan 2.</p>
@@ -1976,7 +1981,7 @@ function nOhje() {
     <h2>Koeala</h2>
     <p>1. Valitse kuvio ja paina Uusi koeala, kun seisot koealan keskellä. Sijainti tarkentuu 1,5 minuuttia. Tee relaskooppikierros sillä aikaa.</p>
     <p>2. Relaskooppi: täysi kierros, +1 jokaisesta hahlon täyttävästä puusta. Rajapuusta puolikas (+½), mikä on sama kuin joka toinen rajapuu.</p>
-    <p>3. Läpimitat: oletuksena ${MITTAUKSIA} puuta. Sitten pituudet: oletuksena ${MITTAUKSIA} puuta, joiden ei tarvitse olla samoja. Lopuksi kairaus: oletuksena ${KAIRAUKSIA} puu, mutta senkin voi jättää väliin. Jos lukuja on vähemmän, lasketaan niistä, jotka on kirjattu.</p>
+    <p>3. Läpimitat ja sitten pituudet: ${PAIKKOJA} paikkaa jokaiselle puulajille, jolla on PPA-lukema. Pituudet mitataan puista, joiden ei tarvitse olla samoja. Lopuksi kairaus: oletuksena ${KAIRAUKSIA} puu, mutta senkin voi jättää väliin. Jos lukuja on vähemmän, lasketaan niistä, jotka on kirjattu.</p>
     <p>Ota puut, jotka ovat lähimpänä koealan keskipistettä, äläkä valitse komeimpia. Muuten keskiläpimitta ja arvo tulevat liian suuriksi.</p>
     <p>Kuvion keskiluvut lasketaan kaikista kuvion mittauksista. Läpimitassa paksut puut painavat enemmän, samoin kuin Hakkeri Analyysissa. Koeala, jolla on enemmän mittauksia, painaa siksi enemmän: mittaa joka koealalla suunnilleen yhtä monta puuta.</p>
     <p>4. Paina Tallenna koeala ja jatka seuraavaan.</p>
@@ -2059,10 +2064,10 @@ function kuvioLohko(id) {
 }
 function koealaLohko(id, nro, k) {
   const v = vanha(id), lajit = [...new Set((v?.ositteet || []).map((o) => o.laji))].slice(0, 4), vuosi = uloinLusto(aikaleima());
-  const ppaRivit = [...lajit.map((l) => LAJIT[l]), ...Array(5).fill('')].slice(0, 5);
+  const sarakkeet = [...lajit.slice(0, 3).map((l) => ({ 1: 'Mä', 2: 'Ku', 3: 'Rau', 4: 'Hie', 5: 'Muu' })[l]), '&nbsp;'], ppaRivit = [...lajit.map((l) => LAJIT[l]), ...Array(5).fill('')].slice(0, 5);
   return `<div class="lohko"><h2>Kuvio ${esc(id)}, koeala ${nro || '____ (vara)'} <small>Pvm ____________ Mittaaja ____________</small></h2>
     <div class="vieri"><table class="ppa"><tr><th>Relaskooppi</th><th>Tukkimiehen kirjanpito</th><th>PPA</th></tr>${ppaRivit.map((n) => `<tr><td>${n}</td><td></td><td></td></tr>`).join('')}</table>
-    <table class="puut"><tr><th></th><th>Laji</th><th>${tila.asetukset.ymparys ? 'Ympärys cm' : 'Läpim. cm'}</th><th>Laji</th><th>Pituus m</th></tr>${Array.from({ length: MITTAUKSIA }, (_, i) => `<tr><td>${i + 1}</td><td></td><td></td><td></td><td></td></tr>`).join('')}</table></div>
+    <table class="puut"><tr><th rowspan="2"></th>${[tila.asetukset.ymparys ? 'Ympärysmitta, cm' : 'Läpimitta, cm', 'Pituus, m'].map((n) => `<th colspan="${sarakkeet.length}">${n}</th>`).join('')}</tr><tr>${[...sarakkeet, ...sarakkeet].map((n) => `<th>${n}</th>`).join('')}</tr>${Array.from({ length: PAIKKOJA }, (_, i) => `<tr><td>${i + 1}</td>${'<td></td>'.repeat(2 * sarakkeet.length)}</tr>`).join('')}</table></div>
     <p class="huomrivi">Kasvupaikka: ${v?.kasvupaikka ? KASVUPAIKAT[v.kasvupaikka] : '__________'} &nbsp; ${ruutu} sama, muu: __________ Huom: ____________________________________________</p>
     ${Array.from({ length: KAIROJA }, (_, i) => `<div class="kaira"><div class="kairatieto"><b>Lastu ${i + 1}${i ? ' (vara)' : ''}</b> Laji ________<br>${tila.asetukset.ymparys ? 'Ympärys' : 'Läpimitta'} _______ cm, uloin ${vuosi}<br>Viimeiset ${tila.asetukset.jaksot[0]} v: _______ mm<br>Viimeiset ${tila.asetukset.jaksot[1]} v: _______ mm</div>${asteikkoSvg(ASTEIKKO, k, 9)}</div>`).join('')}
     </div>`;
@@ -2073,7 +2078,7 @@ function ohjesivuHtml(idt, k) {
     <div class="vieri"><div style="flex:1"><h2>Koeala</h2><ol>
       <li>Kävele kartan numeron kohdalle. Älä siirrä paikkaa. Lomakkeen koealan numero on sama kuin kartan numero.</li>
       <li>Relaskooppi, kerroin 1: puu 1, rajapuu ½. Epävarma puu luetaan, jos etäisyys (m) on enintään puolet läpimitasta (cm).</li>
-      <li>Mittaa läpimitta ${MITTAUKSIA} puusta, keskipistettä lähimmät, 1,3 m:n korkeudelta kuoren päältä. Mittaa pituus ${MITTAUKSIA} puusta: puiden ei tarvitse olla samoja. Vähempikin määrä käy.</li>
+      <li>Mittaa läpimitta ja pituus ${PAIKKOJA} puusta jokaisesta puulajista, jolla on PPA-lukema: keskipistettä lähimmät, läpimitta 1,3 m:n korkeudelta kuoren päältä. Tyhjään sarakkeeseen kirjoitetaan muu puulaji. Läpimitan ja pituuden puiden ei tarvitse olla samoja. Vähempikin määrä käy.</li>
       <li>Selvästi vikainen puu luetaan lajiin Leppä tai muu. Mittaa sellaisen läpimitta ja pituus vähintään kerran kuviolla.</li></ol>
     <h2>Kairaus</h2><ol>
       <li>Kirjaa kairatun puun läpimitta lastun tietoihin, ei enää läpimittoihin. Kairaa koealan keskipisteen puolelta, 1,3 m:n korkeudelta, kohtisuoraan runkoa vastaan.</li>
